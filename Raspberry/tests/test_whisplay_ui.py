@@ -590,3 +590,30 @@ def test_lcd_welcome_is_landscape_when_rotated():
     ui = WhisplayUI(WhisplayConfig(enabled=True, rotate=90), board=SimBoard(), sim=True)
     ui.tick(state_from_status({}, linked=False, fresh=False), 0.0)
     assert ui.board.frame.size == (H, W)                                  # the HAT board turns it with orient()
+
+
+def test_landscape_bar_spans_the_full_280_width():
+    import drifts.whisplay_ui as wu
+    from drifts.whisplay_ui import demo_state, orient
+    for view, extra in (("score", {}), ("calibration", {"calib_done": "quick"}),
+                        ("awake", {"awake": {"left": 5.0, "window": 10.0}})):
+        img = render(demo_state(66), 0, view, ctx=dict(extra, landscape=True))
+        assert img.size == (H, W), view
+        for x in (2, H // 2, H - 3):                                    # maroon from edge to edge
+            r, g, b = img.getpixel((x, 4))
+            assert r > g + 40 and r > b + 20, (view, x, (r, g, b))
+        assert orient(img, 90).size == (W, H)                           # turned onto the panel, not shrunk
+    face = render(demo_state(92), 0, "face", ctx={"landscape": True,
+                  "face": {"img": wu._sample_face(), "ok": True, "hint": "Face in frame"}})
+    assert face.size == (H, W) and face.getpixel((3, 80)) != wu.BG      # camera reaches the left edge
+
+
+def test_lcd_draws_landscape_after_the_welcome_when_rotated():
+    ui = WhisplayUI(WhisplayConfig(enabled=True, rotate=90, face_check=False), board=SimBoard(), sim=True)
+    ui.tick(st(), 0.0)
+    ui.tick(st(), 5.0)                                                  # past the welcome: the score
+    assert ui.view(st(), True, 5.0) == "score" and ui.board.frame.size == (H, W)
+    portrait = WhisplayUI(WhisplayConfig(enabled=True, rotate=0, face_check=False), board=SimBoard(), sim=True)
+    portrait.tick(st(), 0.0)
+    portrait.tick(st(), 5.0)
+    assert portrait.board.frame.size == (W, H)                         # rotate 0: portrait as before
