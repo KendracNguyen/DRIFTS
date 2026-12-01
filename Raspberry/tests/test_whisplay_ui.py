@@ -525,11 +525,12 @@ def test_welcome_shows_the_artwork_and_falls_back_to_bars(monkeypatch):
     from drifts import whisplay_ui as wu
     img = wu.render(st(), 0.0, "welcome")
     assert img.size == (W, H)
-    r, g, b = img.getpixel((10, 140))                                 # checkered maroon edge of the art
-    assert r > g and r > b and r < 140
-    white = sum(1 for x in range(20, 220) for y in range(185, 222) if min(img.getpixel((x, y))) > 220)
-    assert white > 800                                                # the white DRIFTS lettering
-    monkeypatch.setattr(wu, "_welcome_cache", {"img": None})           # no artwork file: the colour bars
+    r, g, b = img.getpixel((W // 2, 8))                                # the maroon DRIFTS bar
+    assert r > g and r > b and r < 160
+    assert img.getpixel((8, 150)) == (255, 255, 255)                   # white body around the logo
+    red = sum(1 for x in range(40, 200) for y in range(50, 200) if (lambda p: p[0] > 90 and p[1] < 60)(img.getpixel((x, y))))
+    assert red > 1500                                                  # the red globe and road
+    monkeypatch.setattr(wu, "_welcome_cache", {"logo": None})          # no logo file: the colour bars
     bars = wu.render(st(), 0.0, "welcome")
     assert bars.getpixel((5, 120)) == (255, 255, 255) and bars.getpixel((W - 5, 120))[2] > 200
 
@@ -568,3 +569,24 @@ def test_dashboard_redraws_are_limited():
         unlimited.tick(demo_state(60 + i % 2), t)
         t += 0.1
     assert len(drawn) > len(shown) - n0 + 10         # without the limit it redraws every tick
+
+
+def test_welcome_new_logo_portrait_and_landscape():
+    from drifts.whisplay_ui import orient, welcome_frame, welcome_logo
+    assert welcome_logo() is not None                                    # assets/drifts_logo_full.png
+    st = state_from_status({}, linked=False, fresh=False)
+    port = render(st, 0, "welcome", ctx={"boot_progress": 0.5})
+    land = render(st, 0, "welcome", ctx={"boot_progress": 0.5, "landscape": True})
+    assert port.size == (W, H) and land.size == (H, W)                   # drawn sideways-native, not shrunk
+    assert port.getpixel((W // 2, 120)) != port.getpixel((W // 2, 20))   # logo under the maroon bar
+    panel = orient(land, 90)                                             # rotate = 90: clockwise onto the panel
+    assert panel.size == (W, H)
+    assert panel.getpixel((W - 1 - 10, 20)) == land.getpixel((20, 10))   # top-left of the picture -> top-right
+    assert orient(port, 90).size == (W, H)                               # other screens: shrunk as before
+    assert welcome_frame(0.0).size == (W, H) and welcome_frame(1.0, landscape=True).size == (H, W)
+
+
+def test_lcd_welcome_is_landscape_when_rotated():
+    ui = WhisplayUI(WhisplayConfig(enabled=True, rotate=90), board=SimBoard(), sim=True)
+    ui.tick(state_from_status({}, linked=False, fresh=False), 0.0)
+    assert ui.board.frame.size == (H, W)                                  # the HAT board turns it with orient()
