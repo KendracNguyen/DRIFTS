@@ -108,6 +108,12 @@
     <!-- ==================== HOME SCREEN ==================== -->
     <div class="screen active" id="screen-home">
 
+      <!-- WELCOME: "Morning, Kendra." (Profile -> Profile Name, js/profile-name.js) -->
+      <div class="home-greeting">
+        <div class="home-greeting-text" id="home-greeting">Morning.</div>
+        <button class="home-greeting-set" id="home-greeting-set" onclick="openProfileName()" hidden>Add your name</button>
+      </div>
+
       <!-- COMBINED FUSION ALERTNESS SCORE -->
       <div class="section-label">Unified Fusion Alertness Score</div>
       <div class="card score-card">
@@ -578,9 +584,11 @@
       <div class="section-label">Driver Profile & Gate Settings</div>
       <div class="setting-row">
         <div>
-          <div class="setting-label">Driver Profile</div>
-          <div class="setting-sub">Sensor-Gated DMS • Active Protection</div>
+          <label class="setting-label" for="inp-profile-name">Profile Name</label>
+          <div class="setting-sub">Shown on the welcome screen: &ldquo;<span id="profile-name-preview">Morning.</span>&rdquo;</div>
         </div>
+        <input type="text" id="inp-profile-name" class="profile-name-input" maxlength="24" placeholder="Your name"
+               autocomplete="given-name" autocapitalize="words" enterkeyhint="done" oninput="setProfileName(this.value)">
       </div>
 
       <div class="setting-row">
@@ -792,5 +800,6 @@
 <!-- Phone safety notice (shown once a week) -->
 <script src="js/safety-notice.js"></script>
 <script src="js/outputs.js"></script>
+<script src="js/profile-name.js"></script>
 </body>
 </html>

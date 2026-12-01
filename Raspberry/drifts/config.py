@@ -96,10 +96,8 @@ class WhisplayConfig:
     awake_after_s: float = 20.0
     awake_window_s: float = 10.0               # how long the screen asks
     redraw_hz: float = 2.0                     # dashboard redraws per second at most (camera time on a Pi Zero); 0 = no limit
-    # Start-up after the welcome screen (with the camera, drifts.live --whisplay): "Who's
-    # driving? Say your name", then the face check and a calibration with the camera on the LCD
-    select_driver: bool = True
-    select_timeout_s: float = 15.0             # no answer: whoever drove last (or Guest)
+    # Start-up after the welcome screen (with the camera, drifts.live --whisplay): the face
+    # check and a calibration with the camera on the LCD. The driver's name is set in the app.
     face_check: bool = True
 
 
@@ -113,8 +111,13 @@ class Config:
     whisplay: WhisplayConfig = field(default_factory=WhisplayConfig)
 
 
+# Keys that were removed: still accepted in an older config.toml, and ignored.
+RETIRED = {"select_driver", "select_timeout_s"}       # the LCD's spoken Select Driver (removed)
+
+
 def _fill(cls, data: dict):
     known = {f.name for f in fields(cls)}
+    data = {k: v for k, v in data.items() if k not in RETIRED}
     unknown = set(data) - known
     if unknown:
         raise ValueError(f"Unknown key(s) in [{cls.__name__}]: {', '.join(sorted(unknown))}")

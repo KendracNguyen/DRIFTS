@@ -51,7 +51,7 @@ def test_visitors_cannot_control(tmp_path, monkeypatch):
     srv, base = serve(p)
     try:
         for path in ("/beep", "/calibrate", "/capture?label=open", "/test?what=buzzer", "/eye_send?on=0",
-                     "/glasses?mode=on", "/guided?action=cancel", "/name/record?name=x"):
+                     "/glasses?mode=on", "/guided?action=cancel"):
             assert post(base + path) == 403, path
         st = json.loads(urllib.request.urlopen(base + "/status.json").read())
         assert st["viewer"] is True and st["viewer_video"] is True and "profile_info" not in st
