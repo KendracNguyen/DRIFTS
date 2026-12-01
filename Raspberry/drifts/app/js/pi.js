@@ -120,5 +120,71 @@ function piRenderRaw() {
   setRaw('raw-speed', linked ? fmt(esp.spd, 0, ' km/h') : '--');
   setRaw('raw-rpm', linked ? fmt(esp.rpm, 0) : '--');
 }
+
+// ---- Rig mode (symposium driving rig) vs Car mode (default) ----
+// Rig mode: this browser turns the G29 into a driving score (100 = smooth, from js/wheel.js's
+// anomaly score) and posts it to the Pi once a second; the Pi relays it to the ESP32 over UART
+// as RIG:<n>. The ESP32 then uses the LOWER of its normal alert score and the rig score, so
+// erratic driving in the simulator escalates the alert levels by itself.
+// Car mode: nothing is sent; the ESP32 scores driving from the car (OBD-II + motion) as always.
+const RIG = { on: false, sent: 0, synced: false };
+const RIG_EVENT_NAMES = { swerve: 'SWERVE', correction: 'JERK', brake: 'BRAKE', erratic: 'WEAVE' };
+
+function rigScore() { return Math.max(0, Math.min(100, Math.round(100 - (appState.drivingAnomalyScore || 0)))); }
+
+function rigPost(q) {
+  return fetch('/drive?' + q, { method: 'POST' }).then(r => {
+    if (r.status === 409 && RIG.on) setRigMode(true, true);      // the Pi restarted in car mode: rejoin
+    return r.ok;
+  }).catch(() => false);
+}
+
+async function setRigMode(on, quiet) {
+  if (!PI.on) return;
+  try {
+    const r = await fetch('/rig?on=' + (on ? 1 : 0), { method: 'POST' });
+    if (!r.ok) { logEvent(`[RIG] The Pi refused the mode change (${r.status}).`, 'warn'); return; }
+  } catch (e) { logEvent('[RIG] Could not reach the Pi.', 'warn'); return; }
+  RIG.on = on;
+  if (!quiet) logEvent(on ? '[RIG] Rig mode: G29 driving can raise the alert levels by itself.'
+                          : '[RIG] Car mode: driving score from the car (OBD-II + motion).');
+  rigRender();
+}
+
+function rigWheelEvent(type) {                     // called by fireWheelEvent in js/wheel.js
+  if (!PI.on || !RIG.on || !appState.wheelBound) return;
+  const evt = RIG_EVENT_NAMES[type];
+  rigPost(`score=${rigScore()}` + (evt ? `&evt=${evt}` : ''));
+  RIG.sent = Date.now();
+}
+
+function rigTick() {
+  if (!PI.on || !RIG.on || !appState.wheelBound) return;
+  if (Date.now() - RIG.sent < 900) return;
+  RIG.sent = Date.now();
+  rigPost(`score=${rigScore()}`);
+}
+
+function rigRender() {
+  if (!RIG.synced && PI.st && PI.st.drive_mode) {   // first status: pick up the Pi's current mode
+    RIG.synced = true;
+    RIG.on = PI.st.drive_mode.mode === 'rig';
+  }
+  const box = document.getElementById('rig-mode');
+  if (box) box.hidden = !PI.on;
+  document.getElementById('mode-car')?.classList.toggle('on', !RIG.on);
+  document.getElementById('mode-rig')?.classList.toggle('on', RIG.on);
+  const note = document.getElementById('rig-note');
+  if (note) note.textContent = !RIG.on ? 'Car mode: driving score from the car (OBD-II + motion).'
+    : appState.wheelBound ? `Rig mode: sending G29 driving score ${rigScore()} to the DRIFTS module.`
+    : 'Rig mode: link the G29 wheel to send its driving score.';
+  const esp = (PI.st && PI.st.esp) || {};
+  const linked = esp.link && esp.link !== 'disconnected';
+  setRaw('raw-mode', linked && esp.mode ? (esp.mode === 'rig' ? 'Rig' : 'Car') : '--');
+  setRaw('raw-rigscore', linked && esp.rig_score != null ? fmt(esp.rig_score, 0) : '--',
+         linked && esp.rig_score != null && esp.rig_score < 50);
+}
+
 setInterval(piRenderRaw, 200);
+setInterval(() => { rigTick(); rigRender(); }, 250);
 initPiMode();

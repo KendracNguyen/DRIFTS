@@ -117,6 +117,10 @@ def test_driving_score_from_serial_and_json():
     assert parse_serial_line(line)["drv_score"] == 100.0
     assert parse_phone_json('{"score":63,"dscore":71}')["drv_score"] == 71.0
     assert "drv_score" not in parse_phone_json('{"score":63}')      # firmware before v16
+    assert parse_phone_json('{"score":40,"mode":"rig","rig":40}')["rig_score"] == 40.0     # v25 rig mode
+    assert parse_phone_json('{"score":90,"mode":"rig","rig":-1}')["rig_score"] is None    # no fresh RIG:<n>
+    assert parse_phone_json('{"score":90,"mode":"car","rig":-1}')["mode"] == "car"
+    assert "mode" not in parse_phone_json('{"score":63}')
 
 
 def test_ble_listen_only_never_writes():

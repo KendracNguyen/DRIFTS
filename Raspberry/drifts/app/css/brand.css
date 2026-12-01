@@ -34,3 +34,11 @@ body.pi-mode #vision-canvas { display: none; }
 .safety-card li b { color: #1A1A1A; }
 .safety-ok { width: 100%; padding: 13px; border: none; border-radius: 14px; background: #86252D; color: #fff;
   font-size: 15px; font-weight: 700; cursor: pointer; }
+
+/* Rig mode / Car mode switch (raw sensor card) */
+.rig-mode { margin: -2px 0 12px; }
+.rig-seg { display: flex; border: 1px solid var(--ios-separator, #d8d0c8); border-radius: 10px; overflow: hidden; }
+.rig-seg button { flex: 1; padding: 8px 0; border: 0; background: transparent; font: inherit; font-size: 13px;
+  font-weight: 600; color: var(--ios-subtext); cursor: pointer; }
+.rig-seg button.on { background: var(--ios-blue); color: #fff; }
+.rig-note { font-size: 11px; color: var(--ios-subtext); margin-top: 6px; }
