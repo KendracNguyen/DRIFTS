@@ -328,17 +328,19 @@ def _fmt(v, fmt="{:.0f}", unit=""):
 
 
 def header(c: Canvas, st: UiState) -> None:
+    """The maroon DRIFTS bar across the whole screen (240 wide, or 280 in landscape)."""
     from PIL import Image
+    w = c.size[0]
     grad = Image.new("RGB", (2, 1))
     grad.putpixel((0, 0), MAROON_DEEP)
     grad.putpixel((1, 0), MAROON)
-    c.img.paste(grad.resize((W * S, 30 * S), Image.BILINEAR), (0, 0))
+    c.img.paste(grad.resize((w * S, 30 * S), Image.BILINEAR), (0, 0))
     c.text(12, 15, "DRIFTS", 18, 700, ON_BAR, "lm")
     if st.demo:
         x = 14 + c.width("DRIFTS", 18, 700) + 6
         c.rrect(x, 8, x + 36, 22, 4, fill=(255, 255, 255))
         c.text(x + 18, 15, "DEMO", 9, 700, MAROON, "mm")
-    for name, ok, x in (("link", st.esp_linked, 196), ("car", st.obd_ok, 222)):
+    for name, ok, x in (("link", st.esp_linked, w - 44), ("car", st.obd_ok, w - 18)):
         icon(c, name, x, 15, ON_BAR if ok else (200, 150, 160), 15, bg=MAROON)
         if not ok:
             c.line([(x - 8, 22), (x + 8, 8)], fill=RED, width=1.8)
@@ -621,6 +623,89 @@ def view_score(c: Canvas, st: UiState, ctx: dict) -> None:
         c.text(64, y, text, 14, 500, INK, "lm")
 
 
+def _fit_size(c: Canvas, text: str, max_w: float, size: int, weight: int, smallest: int = 10) -> int:
+    """The largest font size from `size` down to `smallest` at which text fits max_w."""
+    while size > smallest and c.width(text, size, weight) > max_w:
+        size -= 1
+    return size
+
+
+LAND_BAR = 30                     # the landscape top bar's height
+
+
+def view_score_land(c: Canvas, st: UiState, ctx: dict) -> None:
+    """The score screen for a 280 x 240 landscape mount: the ring left, status and details right."""
+    band = st.band
+    col = band_color(band)
+    if st.partial and band != UNAVAILABLE:
+        col = mix(BG, col, 0.6)                       # dimmer: driving data only
+    cx, cy, r = 72, 137, 55
+    gauge(c, cx, cy, r, 12, st.score, col)
+    num = INK if band != UNAVAILABLE else MUTED
+    c.text(cx, cy - 7, _fmt(st.score), 42, 700, num, "mm")
+    c.text(cx, cy + 22, "/ 100", 13, 500, num, "mm")
+    b = BANDS[band]
+    ink = INK if band in (HIGH, UNAVAILABLE) else DARK_INK
+    fill = col if band != UNAVAILABLE else SURFACE
+    x0, x1 = 138, 274
+    size = _fit_size(c, b["title"], x1 - x0 - 32, 14, 700)
+    pill(c, x0, 58, x1, 88, b["title"], fill, ink if band != UNAVAILABLE else MUTED, b["icon"], size, 700, r=8)
+    if ctx.get("banner"):
+        return
+    for i, (ico, text) in enumerate(_score_rows(st)):
+        y = 124 + i * 32
+        icon(c, ico, x0 + 9, y, INK, 16)
+        c.text(x0 + 24, y, text, _fit_size(c, text, x1 - x0 - 24, 13, 500), 500, INK, "lm")
+
+
+def view_face_land(c: Canvas, st: UiState, ctx: dict) -> None:
+    """The face check on a 280 x 240 landscape mount: the camera across the full width."""
+    from PIL import Image
+    face = ctx.get("face") or {}
+    frame = face.get("img")
+    cam_h = 168
+    if frame is not None:
+        h, w = frame.shape[:2]
+        ch = min(h, int(w * cam_h / H))
+        cw = int(ch * H / cam_h)
+        x0, y0 = (w - cw) // 2, (h - ch) // 2
+        crop = frame[y0:y0 + ch, x0:x0 + cw, ::-1]                # centre crop, BGR -> RGB
+        c.img.paste(Image.fromarray(crop.copy()).resize((H * S, cam_h * S)).transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+    else:
+        c.rect(0, 0, H, cam_h, fill=SURFACE)
+        icon(c, "camera", H / 2, cam_h / 2, MUTED, 34)
+    ok = bool(face.get("ok")) or face.get("calibrating")
+    col = GREEN if ok else YELLOW
+    c.d.ellipse(c._p(H / 2 - 40, cam_h / 2 - 56, H / 2 + 40, cam_h / 2 + 56), outline=col, width=3 * S)
+    if face.get("calibrating"):
+        c.text(H / 2, 188, "Look at the road", 16, 700, INK, "mm")
+        p = max(0.0, min(1.0, face.get("progress") or 0.0))
+        c.rrect(40, 210, H - 40, 222, 6, fill=TRACK)
+        if p > 0:
+            c.rrect(40, 210, 40 + max(12, (H - 80) * p), 222, 6, fill=ACCENT)
+        return
+    hint = face.get("hint") or "Look at the camera"
+    tw = c.width(hint, 16, 700)
+    x = H / 2 - (tw + 24) / 2
+    icon(c, "check" if ok else "warning", x + 9, 190, col, 18)
+    c.text(x + 24, 190, hint, 16, 700, INK, "lm")
+    c.text(H / 2, 220, "Keep your face in the oval", 12, 400, MUTED, "mm")
+
+
+def _land_from_portrait(c: Canvas, portrait, has_header: bool) -> None:
+    """Fit a portrait screen's body under the landscape bar (or the whole screen when it has
+    no bar), centred on the background: the bar itself is drawn full width by the caller."""
+    from PIL import Image
+    top = 30 if has_header else 0
+    body = portrait.crop((0, top * S, W * S, H * S)) if portrait.size == (W * S, H * S) else portrait
+    area_h = (W - (LAND_BAR if has_header else 0)) * S
+    area_w = H * S
+    k = min(area_w / body.width, area_h / body.height)
+    bw, bh = round(body.width * k), round(body.height * k)
+    c.img.paste(body.resize((bw, bh), Image.LANCZOS),
+                ((area_w - bw) // 2, (LAND_BAR * S if has_header else 0) + (area_h - bh) // 2))
+
+
 def view_awake(c: Canvas, st: UiState, ctx: dict, now: float = 0.0) -> None:
     """The Level 3 check-in: the driver answers by voice ("I am awake")."""
     aw = ctx.get("awake") or {}
@@ -700,6 +785,8 @@ def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optiona
         view = "welcome"
     if view == "welcome" and ctx.get("landscape") and welcome_logo() is not None and not banner:
         return welcome_frame(ctx.get("boot_progress", 0.0), landscape=True)   # drawn sideways-native
+    if ctx.get("landscape") and view != "welcome":
+        return _render_land(st, now, view, banner, ctx)
     c = Canvas()
     if view not in ("welcome", "face"):   # full-screen: no header bar
         header(c, st)
@@ -710,6 +797,29 @@ def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optiona
     if banner:
         c.rrect(14, 236, 226, 270, 12, fill=MAROON)
         c.text(120, 253, banner, 14, 600, ON_BAR, "mm")
+    return c.done()
+
+
+def _render_land(st: UiState, now: float, view: str, banner: Optional[str], ctx: dict):
+    """The 280 x 240 landscape frame ([whisplay] rotate 90 / 270): the bar always full width."""
+    has_header = view != "face"
+    c = Canvas((H, W))
+    if view == "score":
+        view_score_land(c, st, ctx)
+    elif view == "face":
+        view_face_land(c, st, ctx)
+    else:
+        p = Canvas()                                   # the portrait screen, drawn as usual
+        if view == "awake":
+            view_awake(p, st, ctx, now)
+        else:
+            DRAW[view](p, st, ctx)
+        _land_from_portrait(c, p.img, has_header)
+    if has_header:
+        header(c, st)
+    if banner:
+        c.rrect(14, 200, H - 14, 232, 12, fill=MAROON)
+        c.text(H / 2, 216, banner, 14, 600, ON_BAR, "mm")
     return c.done()
 
 
@@ -1442,10 +1552,10 @@ class WhisplayUI:
         banner = self.banner if now < self.banner_until else None
         view = self.view(st, booted, now)
         ctx = self.context(now)
+        ctx["landscape"] = self.cfg.rotate % 180 == 90     # every screen drawn 280 x 240 for a sideways mount
         if view == "welcome":                      # the three squares fill in over the start-up
             ctx["boot_step"] = min(2, int((now - self.t0) / (BOOT_S / 3)))
             ctx["boot_progress"] = (ctx["boot_step"] + 1) / 3      # fills in three steps: few redraws
-            ctx["landscape"] = self.cfg.rotate % 180 == 90
         if view == "face":
             ctx.update(self.startup.context())
         anim = int(now * 8) if view == "awake" else 0
