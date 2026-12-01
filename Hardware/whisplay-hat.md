@@ -143,7 +143,7 @@ The driver uses it for **screen brightness**; the rest is for developers.
 | **Short press** | Screen brightness: 10 → 30 → 50 → 70 → 100 % and round, shown for 2 s and remembered over restarts |
 | **Any press during the awake check** | Answers "I am awake" (the backup until the voice reply exists) |
 | **Any short or double press during an alert** | **Acknowledge**: logged, the screen shows "Acknowledged", and the Level 2 voice repeat pauses for 60 s. This one can't be remapped |
-| **Long press (≥ 1.5 s)** | Repeat the last voice message |
+| **Long press (≥ 1.5 s)** | Light / dark screens (during an alert: repeat the warning) |
 | **Double press** | Re-take the road pose (calibration), with the camera pipeline |
 | **Hold 5 s** | **Shut the Pi down safely** (countdown, "Shutting down" screen and voice, then `systemctl poweroff`). Refused during an alert and while moving |
 

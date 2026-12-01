@@ -73,16 +73,18 @@ class WhisplayConfig:
     driver_dir: str = "~/Whisplay/runtime"     # PiSugar's driver (install_driver.sh)
     audio_device: str = "default"              # PiSugar's asound.conf: the HAT at 48 kHz (plughw: fails on the ES8389)
     brightness: int = 70                       # 0-100, until the button sets another
+    theme: str = "dark"                        # "dark" or "light" screens, until the button / phone app sets another
     remember_brightness: bool = True           # keep the button's level over restarts (logs/whisplay_state.json)
     voice: bool = True
     repeat_s: float = 60.0                     # Level 2 warning repeats this often
     stale_s: float = 5.0                       # ESP32 status older than this = link lost
     # The side button. Short press: screen brightness (cycles 10/30/50/70/100 %,
-    # remembered). Other actions: brightness_up, brightness_down, repeat_voice,
-    # calibrate, awake_check (show the awake screen), none. During an alert or
-    # the awake check any press confirms "I'm awake" (fixed).
+    # remembered). Long press: light / dark screens (remembered). Other actions:
+    # brightness_up, brightness_down, repeat_voice, calibrate, awake_check (show
+    # the awake screen), none. During an alert or the awake check any press
+    # confirms "I'm awake" (fixed).
     button_short: str = "brightness"
-    button_long: str = "repeat_voice"
+    button_long: str = "theme"
     button_double: str = "calibrate"
     long_s: float = 1.5                        # held this long = long press
     # Held this long = the "hold" action: shutdown powers the Pi off safely

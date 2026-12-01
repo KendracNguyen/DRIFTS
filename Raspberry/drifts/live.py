@@ -204,6 +204,7 @@ class Pipeline:
         self.trips = TripLog(Path(args.trips))     # the History tab's earlier drives
         self._trip_saved = 0.0
         self.whisplay = False                      # set when --whisplay drives the HAT
+        self.whisplay_ui = None                    # that WhisplayUI (light / dark screens from the phone app)
         from drifts.guided import Guided, load_profile
         self.guided = Guided(name=args.profile)
         self.calib_asked: Optional[float] = None   # when the phone (or the dev button) asked for a quick calibration
@@ -579,6 +580,7 @@ class Pipeline:
                     "outputs_on": ui.outputs_on}
         st["wifi"] = self.wifi()
         st["whisplay"] = self.whisplay
+        st["lcd_theme"] = getattr(self.whisplay_ui, "theme", None)
         st["guided"] = self.guided.snapshot(time.time())
         st["profile"] = (self.profile or {}).get("name")
         st["driver"] = self.driver
@@ -916,6 +918,16 @@ def make_handler(pipe: Pipeline):
                 ok, why = speak_test(load_config().whisplay.audio_device)   # the LCD's speaker says "Test"
                 pipe.sent_log.append((round(time.time(), 1), "VOICE TEST"))
                 self._send(200, json.dumps({"ok": ok, "why": why}).encode(), "application/json")
+            elif u.path == "/lcd_theme" and q.get("mode", [""])[0] in ("dark", "light", "toggle"):
+                ui = pipe.whisplay_ui
+                if ui is None:
+                    self._send(409, b"no LCD: start with --whisplay", "text/plain")
+                    return
+                mode = q["mode"][0]
+                if mode == "toggle":
+                    mode = "light" if ui.theme == "dark" else "dark"
+                ui.set_theme(mode)                  # no banner: the change shows on the screen itself
+                self._send(200, json.dumps({"theme": ui.theme}).encode(), "application/json")
             elif u.path == "/glasses" and hasattr(pipe.camera, "set_glasses_mode"):
                 pipe.camera.set_glasses_mode(q.get("mode", ["auto"])[0])
                 self._send(200, b"ok", "text/plain")
@@ -1080,6 +1092,7 @@ def start_whisplay(pipe: Pipeline, args):
         return None
     stop = threading.Event()
     pipe.whisplay = True
+    pipe.whisplay_ui = ui
     threading.Thread(target=ui.run_thread, args=(lambda: state_from_live(pipe.status()), stop),
                      name="whisplay", daemon=True).start()
     return stop
