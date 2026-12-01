@@ -4,9 +4,12 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# Options given on this run (LINK=, WHISPLAY=, MESH=, PI5=, DRIFTS_ARGS=) rewrite the
+# start-up options in /etc/default/drifts; a plain re-run keeps that file as it is.
+EXPLICIT_OPTS="${LINK:-}${WHISPLAY:-}${MESH:-}${PI5:-}${DRIFTS_ARGS:-}"
 USER_NAME="$(whoami)"
 cd "$REPO"
-echo "==> Installing DRIFTS v2 from $REPO for user $USER_NAME"
+echo "==> Installing DRIFTS from $REPO for user $USER_NAME"
 
 echo "==> System packages"
 sudo apt-get update -qq
@@ -21,13 +24,38 @@ if [ "${AI_CAMERA:-0}" = "1" ]; then
   sudo apt-get install -y -qq imx500-all
 fi
 
-# Link to the ESP32: the UART wire (default, firmware v21+) or BLE.
-#   LINK=ble bash deploy/install.sh   keeps the Pi's Bluetooth for the old BLE link
-LINK="${LINK:-uart}"
+# Link to the ESP32:
+#   LINK=auto (default)  the UART wire, with Bluetooth as the fallback (--esp auto).
+#                        The Pi's Bluetooth stays on, so the wire uses the Pi's
+#                        mini UART (/dev/serial0 -> ttyS0); fine at 115200 baud.
+#   LINK=uart            the wire only; Bluetooth off, the wire gets the full UART (ttyAMA0)
+#   LINK=ble             Bluetooth only (the old link)
+LINK="${LINK:-auto}"
 sudo usermod -aG video,gpio,dialout "$USER_NAME"
-if [ "$LINK" = "uart" ]; then
+BOOT_CFG=/boot/firmware/config.txt; [ -f "$BOOT_CFG" ] || BOOT_CFG=/boot/config.txt
+if [ "$LINK" = "auto" ]; then
+  echo "==> Wired ESP32 link with Bluetooth fallback: UART on GPIO 14/15 (pins 8/10) + Bluetooth"
+  CMDLINE=/boot/firmware/cmdline.txt; [ -f "$CMDLINE" ] || CMDLINE=/boot/cmdline.txt
+  # enable_uart=1 also fixes the core clock, which the mini UART's baud rate needs.
+  grep -qxF "enable_uart=1" "$BOOT_CFG" || echo "enable_uart=1" | sudo tee -a "$BOOT_CFG" >/dev/null
+  # An earlier LINK=uart install turned Bluetooth off: turn it back on.
+  if grep -qxF "dtoverlay=disable-bt" "$BOOT_CFG"; then
+    sudo sed -i '/^dtoverlay=disable-bt$/d' "$BOOT_CFG"
+    echo "    Removed dtoverlay=disable-bt: Bluetooth is back after the next reboot"
+  fi
+  if command -v raspi-config >/dev/null; then
+    sudo raspi-config nonint do_serial_cons 1 || true
+  fi
+  sudo sed -i -E 's/ ?console=(serial0|ttyAMA0|ttyS0),[0-9]+//g' "$CMDLINE"
+  sudo systemctl disable --now serial-getty@ttyAMA0.service serial-getty@ttyS0.service 2>/dev/null || true
+  sudo systemctl enable hciuart 2>/dev/null || true
+  sudo systemctl enable --now bluetooth
+  sudo rfkill unblock bluetooth || true
+  sudo usermod -aG bluetooth "$USER_NAME"
+  sed -i 's/^kind = "ble"/kind = "uart"/' config.toml
+  echo "    Reboot once for the UART change. Check: ls -l /dev/serial0"
+elif [ "$LINK" = "uart" ]; then
   echo "==> Wired ESP32 link: UART on GPIO 14/15 (pins 8/10)"
-  BOOT_CFG=/boot/firmware/config.txt; [ -f "$BOOT_CFG" ] || BOOT_CFG=/boot/config.txt
   CMDLINE=/boot/firmware/cmdline.txt; [ -f "$CMDLINE" ] || CMDLINE=/boot/cmdline.txt
   # The full UART (ttyAMA0) on pins 8/10, and the Pi's Bluetooth off: it is
   # no longer needed and it shares the radio with Wi-Fi.
@@ -110,20 +138,10 @@ if [ "${WHISPLAY:-0}" = "1" ]; then
   sudo apt-get install -y -qq python3-libgpiod python3-spidev
   .venv/bin/python -c "import gpiod, spidev" 2>/dev/null || .venv/bin/pip install -q spidev gpiod
   sudo usermod -aG gpio,spi,audio "$USER_NAME"
-  # Select Driver by voice (drifts/name_listener.py): Vosk and its small English
-  # model (Apache 2.0, ~40 MB download, offline), and espeak-ng to say the names of
-  # drivers who haven't recorded theirs.
-  sudo apt-get install -y -qq espeak-ng unzip
-  .venv/bin/pip install -q --no-cache-dir vosk
-  if [ ! -d models/vosk-small-en/am ]; then
-    echo "==> Speech model for Select Driver (vosk-model-small-en-us-0.15)"
-    TMPZ="$(mktemp -d)"
-    curl -fsSL -o "$TMPZ/m.zip" https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip \
-      && unzip -q "$TMPZ/m.zip" -d "$TMPZ" && mkdir -p models \
-      && rm -rf models/vosk-small-en && mv "$TMPZ/vosk-model-small-en-us-0.15" models/vosk-small-en \
-      || echo "    Couldn't download it: Select Driver works with the button. Re-run the installer later."
-    rm -rf "$TMPZ"
-  fi
+  # espeak-ng: the Outputs card's voice test says "Test" on the HAT speaker
+  sudo apt-get install -y -qq espeak-ng
+  # The live service drives the screen (--whisplay)
+  sed -i '/^\[whisplay\]/,/^\[/ s/^enabled = false/enabled = true/' config.toml
   # The HAT button held 5 s powers the Pi off (drifts/whisplay_ui.py): allow
   # exactly that one command without a password, nothing else.
   SYSTEMCTL="$(command -v systemctl)"
@@ -135,6 +153,22 @@ if [ "${WHISPLAY:-0}" = "1" ]; then
   echo "    Reboot, then:  .venv/bin/python -m drifts.whisplay_check --hw"
 fi
 
+echo "==> Start-up options (/etc/default/drifts)"
+if [ -n "$EXPLICIT_OPTS" ] || [ ! -f /etc/default/drifts ]; then
+  case "$LINK" in auto) ESP=auto ;; uart) ESP=uart ;; *) ESP=ble ;; esac
+  ARGS="--esp $ESP --http-port 8080"
+  if [ "${MESH:-0}" = "1" ] || [ "${PI5:-0}" = "1" ]; then ARGS="$ARGS --face mesh"; fi
+  if [ "${WHISPLAY:-0}" = "1" ] || grep -A3 '^\[whisplay\]' config.toml | grep -q '^enabled = true'; then
+    ARGS="$ARGS --whisplay"
+  fi
+  ARGS="${DRIFTS_ARGS:-$ARGS}"
+  printf '# DRIFTS start-up options (python -m drifts.live ...), read by drifts.service.\n# Change them, then: sudo systemctl restart drifts\nDRIFTS_ARGS="%s"\n' "$ARGS" \
+    | sudo tee /etc/default/drifts >/dev/null
+  echo "    $ARGS"
+else
+  echo "    kept: $(grep '^DRIFTS_ARGS' /etc/default/drifts)"
+fi
+
 echo "==> systemd service"
 sed -e "s|@USER@|$USER_NAME|g" -e "s|@REPO@|$REPO|g" deploy/drifts.service \
   | sudo tee /etc/systemd/system/drifts.service >/dev/null
@@ -144,6 +178,7 @@ sudo systemctl restart drifts
 
 chmod +x scripts/*.sh || true
 echo
-echo "Done. DRIFTS v2 now starts on every boot."
+echo "Done. DRIFTS starts on every boot (python -m drifts.live, options in /etc/default/drifts)."
+echo "  Phone app:      http://$(hostname).local:8080/app/"
 echo "  Live log:       journalctl -u drifts -f"
 echo "  Troubleshoot:   bash scripts/maint.sh on"
