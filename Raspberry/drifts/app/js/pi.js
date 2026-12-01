@@ -6,9 +6,34 @@
 const PI = { on: false, st: null, img: null, timer: null, fails: 0 };
 const PI_STATUS = '/status.json', PI_STREAM = '/stream.mjpg';
 
+// The Android app (Capacitor) runs these files from the phone itself, so requests to the
+// Pi need its address (Profile -> DRIFTS module address). Served by the Pi: same origin.
+const IS_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const PI_ADDR_KEY = 'drifts-pi-address';
+const PI_ADDR_DEFAULT = 'drifts.local:8080';
+
+function piAddress() {
+  try { return (localStorage.getItem(PI_ADDR_KEY) || '').trim() || PI_ADDR_DEFAULT; } catch (e) { return PI_ADDR_DEFAULT; }
+}
+function piBase() {
+  if (!IS_NATIVE_APP) return '';
+  const a = piAddress();
+  return (/^https?:\/\//i.test(a) ? a : 'http://' + a).replace(/\/+$/, '');
+}
+function piUrl(path) { return piBase() + path; }
+
+function setPiAddress(value) {
+  const a = String(value || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  try { a ? localStorage.setItem(PI_ADDR_KEY, a) : localStorage.removeItem(PI_ADDR_KEY); } catch (e) {}
+  location.reload();                               // reconnect to the new address
+}
+
 async function piDetect() {
   try {
-    const r = await fetch(PI_STATUS, { cache: 'no-store' });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 3000);   // an unreachable address must not hang
+    const r = await fetch(piUrl(PI_STATUS), { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(timer);
     if (!r.ok) return false;
     const j = await r.json();
     return j && typeof j === 'object' && 'esp' in j && 'eye' in j;
@@ -16,7 +41,17 @@ async function piDetect() {
 }
 
 async function initPiMode() {
-  if (!(await piDetect())) { piRenderRaw(); return; }
+  if (IS_NATIVE_APP) {
+    const row = document.getElementById('row-pi-address');
+    if (row) row.hidden = false;
+    const inp = document.getElementById('inp-pi-address');
+    if (inp) inp.value = piAddress();
+  }
+  if (!(await piDetect())) {
+    piRenderRaw();
+    if (IS_NATIVE_APP) setTimeout(initPiMode, 5000);   // the app opened before the Pi was up: keep looking
+    return;
+  }
   PI.on = true;
   // Camera: an <img> of the Pi's MJPEG stream replaces the phone camera canvas.
   const vp = document.querySelector('.vision-viewport');
@@ -35,7 +70,7 @@ async function initPiMode() {
 const _phoneStart = startRealWebcam, _phoneStop = stopRealWebcam;
 startRealWebcam = async function () {
   if (!PI.on) return _phoneStart();
-  PI.img.src = PI_STREAM + '?t=' + Date.now();      // the Pi only encodes frames while this is open
+  PI.img.src = piUrl(PI_STREAM) + '?t=' + Date.now();      // the Pi only encodes frames while this is open
   appState.webcamRunning = true;
   document.getElementById('dev-cam-status').textContent = 'Raspberry Pi camera live';
 };
@@ -48,7 +83,7 @@ stopRealWebcam = function () {
 
 async function piPoll() {
   try {
-    const r = await fetch(PI_STATUS, { cache: 'no-store' });
+    const r = await fetch(piUrl(PI_STATUS), { cache: 'no-store' });
     PI.st = await r.json();
     PI.fails = 0;
     piApply(PI.st);
@@ -133,7 +168,7 @@ const RIG_EVENT_NAMES = { swerve: 'SWERVE', correction: 'JERK', brake: 'BRAKE', 
 function rigScore() { return Math.max(0, Math.min(100, Math.round(100 - (appState.drivingAnomalyScore || 0)))); }
 
 function rigPost(q) {
-  return fetch('/drive?' + q, { method: 'POST' }).then(r => {
+  return fetch(piUrl('/drive?' + q), { method: 'POST' }).then(r => {
     if (r.status === 409 && RIG.on) setRigMode(true, true);      // the Pi restarted in car mode: rejoin
     return r.ok;
   }).catch(() => false);
@@ -142,7 +177,7 @@ function rigPost(q) {
 async function setRigMode(on, quiet) {
   if (!PI.on) return;
   try {
-    const r = await fetch('/rig?on=' + (on ? 1 : 0), { method: 'POST' });
+    const r = await fetch(piUrl('/rig?on=' + (on ? 1 : 0)), { method: 'POST' });
     if (!r.ok) { logEvent(`[RIG] The Pi refused the mode change (${r.status}).`, 'warn'); return; }
   } catch (e) { logEvent('[RIG] Could not reach the Pi.', 'warn'); return; }
   RIG.on = on;

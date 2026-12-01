@@ -591,6 +591,17 @@
                autocomplete="given-name" autocapitalize="words" enterkeyhint="done" oninput="setProfileName(this.value)">
       </div>
 
+      <!-- Android app only (js/pi.js): where to find the DRIFTS Pi on the network -->
+      <div class="setting-row" id="row-pi-address" hidden>
+        <div>
+          <label class="setting-label" for="inp-pi-address">DRIFTS Module Address</label>
+          <div class="setting-sub">The Pi on this Wi-Fi, e.g. drifts.local:8080 or 10.0.0.42:8080</div>
+        </div>
+        <input type="text" id="inp-pi-address" class="profile-name-input" placeholder="drifts.local:8080" inputmode="url"
+               autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="done"
+               onchange="setPiAddress(this.value)">
+      </div>
+
       <div class="setting-row">
         <div>
           <div class="setting-label">Auto-Sleep Camera After Clear</div>

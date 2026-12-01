@@ -1,0 +1,91 @@
+# Builds the DRIFTS phone app (Raspberry/drifts/app) as an Android APK with Capacitor.
+#
+#   Pull request          -> the APK as a workflow artifact (Checks tab -> Artifacts)
+#   Push to main          -> also a GitHub Release "android-<version>" with DRIFTS-<version>.apk
+#   Run workflow (manual) -> same as a push to main
+#
+# The APK is debug-signed: install it by tapping it on the phone ("install unknown apps").
+# Android/README.md has the details.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["Raspberry/drifts/app/**", "Android/**", ".github/workflows/android-apk.yml"]
+  pull_request:
+    paths: ["Raspberry/drifts/app/**", "Android/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write          # the release on main
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Capacitor project
+        run: |
+          npm install --no-audit --no-fund
+          node prepare-web.mjs
+          npx cap add android
+          node patch-android.mjs
+          npx capacitor-assets generate --android --iconBackgroundColor '#FFFFFF'
+          npx cap sync android
+
+      - name: Version
+        id: ver
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"${VER}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build the APK
+        working-directory: Android/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Name it
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/DRIFTS-${{ steps.ver.outputs.version }}.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && ls -l)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drifts-android-${{ steps.ver.outputs.version }}
+          path: Android/dist/
+
+      - name: Publish the release (main only)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ steps.ver.outputs.version }}
+          name: DRIFTS Android app ${{ steps.ver.outputs.version }}
+          files: Android/dist/*
+          body: |
+            The DRIFTS phone app for Android, built from ${{ github.sha }}.
+
+            **Install:** download `DRIFTS-${{ steps.ver.outputs.version }}.apk` on the phone, tap it, and allow
+            "install unknown apps" for your browser when Android asks. Then open **DRIFTS**.
+
+            **Connect to the Pi:** phone on the same Wi-Fi as the Pi, then Profile → **DRIFTS Module Address**
+            (default `drifts.local:8080`; if that doesn't connect, use the Pi's IP, e.g. `10.0.0.42:8080`).
+
+            Debug-signed: to install a newer build, uninstall the old one first if Android refuses
+            ("app not installed"). Details: Android/README.md.
