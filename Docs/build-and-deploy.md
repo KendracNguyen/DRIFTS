@@ -98,6 +98,8 @@ board, so one cable shows up as two ports:
 | CH343 bridge | `USB-Enhanced-SERIAL CH343`, `1A86:55D3` | Flash and serial console. The firmware prints here |
 | Native C6 USB | `USB Serial Device`, `303A:1001` | Unused with `CDCOnBoot=default` |
 
+Ready-made `.bin` files (no toolchain at all): [flash-firmware.md](flash-firmware.md).
+
 From Windows, without installing arduino-cli:
 
 ```powershell

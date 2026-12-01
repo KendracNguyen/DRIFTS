@@ -1,0 +1,91 @@
+# Builds the ESP32-C6 firmware (Esp32/drifts_esp32) and publishes a flashable .bin.
+#
+#   Pull request          -> the .bin as a workflow artifact (Actions tab -> this run -> Artifacts)
+#   Push to main          -> also a GitHub Release "firmware-<version>" with the .bin files,
+#                            so the newest firmware is always on the Releases page
+#   Run workflow (manual) -> same as a push to main
+#
+# Toolchain pinned to what Docs/build-and-deploy.md names: esp32 core 3.3.12,
+# NimBLE-Arduino 2.5.1 (older versions crash or fail to link on the C6).
+# Flashing: Docs/flash-firmware.md.
+name: ESP32 firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["Esp32/**", ".github/workflows/esp32-firmware.yml"]
+  pull_request:
+    paths: ["Esp32/**", ".github/workflows/esp32-firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write          # the release on main
+
+env:
+  ESP32_CORE: "3.3.12"
+  NIMBLE: "2.5.1"
+  ELMDUINO: "3.4.1"
+  FQBN: "esp32:esp32:esp32c6:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=default"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host tests (alert score, trigger, Pi UART...)
+        run: make -C Esp32/test
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Install the esp32 core and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@${ESP32_CORE}"
+          arduino-cli lib install "NimBLE-Arduino@${NIMBLE}" "ELMDuino@${ELMDUINO}"
+          arduino-cli core list
+          arduino-cli lib list
+          arduino-cli board details --fqbn esp32:esp32:esp32c6 | grep -E "FlashSize=8M|default_8MB|CDCOnBoot=default"
+
+      - name: Compile
+        run: arduino-cli compile --fqbn "$FQBN" --export-binaries --output-dir build --warnings default Esp32/drifts_esp32
+
+      - name: Name the files by firmware version
+        id: fw
+        run: |
+          VER=$(sed -n 's/^#define DRIFTS_FW_VERSION "\(v[0-9]*\)".*/\1/p' Esp32/drifts_esp32/config.h)
+          test -n "$VER"
+          mkdir dist
+          cp build/drifts_esp32.ino.merged.bin "dist/drifts_c6_8M_uartchip_${VER}.bin"     # whole flash: write at 0x0
+          cp build/drifts_esp32.ino.bin        "dist/drifts_c6_8M_uartchip_${VER}_app.bin" # app only: write at 0x10000
+          (cd dist && sha256sum *.bin > SHA256SUMS.txt)
+          ls -l dist
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drifts-esp32-firmware-${{ steps.fw.outputs.version }}
+          path: dist/
+
+      - name: Publish the release (main only)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: firmware-${{ steps.fw.outputs.version }}
+          name: ESP32 firmware ${{ steps.fw.outputs.version }}
+          make_latest: true
+          files: dist/*
+          body: |
+            DRIFTS ESP32-C6 firmware **${{ steps.fw.outputs.version }}**, built from ${{ github.sha }}.
+
+            **Flash this one:** `drifts_c6_8M_uartchip_${{ steps.fw.outputs.version }}.bin` at offset **0x0**
+            (bootloader + partitions + app). Steps, browser or command line: Docs/flash-firmware.md.
+
+            ```
+            python -m esptool --chip esp32c6 -p COM5 write-flash 0x0 drifts_c6_8M_uartchip_${{ steps.fw.outputs.version }}.bin
+            ```
+
+            `_app.bin` is the app alone (offset 0x10000), for updating a board that already has this partition table.
+            Built with esp32 core ${{ env.ESP32_CORE }}, NimBLE-Arduino ${{ env.NIMBLE }}, ELMDuino ${{ env.ELMDUINO }}.
