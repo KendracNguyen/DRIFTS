@@ -634,28 +634,32 @@ LAND_BAR = 30                     # the landscape top bar's height
 
 
 def view_score_land(c: Canvas, st: UiState, ctx: dict) -> None:
-    """The score screen for a 280 x 240 landscape mount: the ring left, status and details right."""
+    """The score screen for a 280 x 240 landscape mount, laid out like the portrait one:
+    the ring centred, the status pill under it, then the two detail lines."""
     band = st.band
     col = band_color(band)
     if st.partial and band != UNAVAILABLE:
         col = mix(BG, col, 0.6)                       # dimmer: driving data only
-    cx, cy, r = 72, 137, 55
+    cx, cy, r = H / 2, 96, 52
     gauge(c, cx, cy, r, 12, st.score, col)
     num = INK if band != UNAVAILABLE else MUTED
-    c.text(cx, cy - 7, _fmt(st.score), 42, 700, num, "mm")
-    c.text(cx, cy + 22, "/ 100", 13, 500, num, "mm")
+    c.text(cx, cy - 7, _fmt(st.score), 40, 700, num, "mm")
+    c.text(cx, cy + 21, "/ 100", 13, 500, num, "mm")
     b = BANDS[band]
     ink = INK if band in (HIGH, UNAVAILABLE) else DARK_INK
     fill = col if band != UNAVAILABLE else SURFACE
-    x0, x1 = 138, 274
-    size = _fit_size(c, b["title"], x1 - x0 - 32, 14, 700)
-    pill(c, x0, 58, x1, 88, b["title"], fill, ink if band != UNAVAILABLE else MUTED, b["icon"], size, 700, r=8)
+    pw = min(H - 40, c.width(b["title"], 14, 700) + 44)        # the pill fits its words
+    pill(c, cx - pw / 2, 158, cx + pw / 2, 182, b["title"], fill, ink if band != UNAVAILABLE else MUTED,
+         b["icon"], 14, 700, r=8)
     if ctx.get("banner"):
         return
     for i, (ico, text) in enumerate(_score_rows(st)):
-        y = 124 + i * 32
-        icon(c, ico, x0 + 9, y, INK, 16)
-        c.text(x0 + 24, y, text, _fit_size(c, text, x1 - x0 - 24, 13, 500), 500, INK, "lm")
+        y = 203 + i * 22
+        size = _fit_size(c, text, H - 60, 13, 500)
+        tw = c.width(text, size, 500)
+        x = cx - (tw + 22) / 2                                   # icon + words, centred as a pair
+        icon(c, ico, x + 8, y, INK, 15)
+        c.text(x + 22, y, text, size, 500, INK, "lm")
 
 
 def view_face_land(c: Canvas, st: UiState, ctx: dict) -> None:
