@@ -93,3 +93,19 @@ def test_presenter_flag():
     a = build_parser().parse_args(["--viewers", "--presenter", "10.0.0.231", "--presenter", "10.0.0.5"])
     assert a.presenter == ["10.0.0.231", "10.0.0.5"]
     assert build_parser().parse_args([]).presenter is None
+
+
+def test_output_tests_three_seconds(tmp_path, monkeypatch):
+    p, sent = _rig_pipe(tmp_path)
+    monkeypatch.setattr(live, "speak_test", lambda dev, text="Test": (True, ""))
+    srv, base = serve(p)
+    try:
+        assert post(base + "/test?what=buzzer&ms=3000") == 200
+        assert post(base + "/test?what=vibration&ms=3000") == 200
+        assert post(base + "/test?what=buzzer&ms=99999") == 200          # clamped to 5 s
+        assert post(base + "/test?what=buzzer") == 200                   # phone Settings: 2 s as before
+        r = urllib.request.urlopen(urllib.request.Request(base + "/voice_test", method="POST"))
+        assert json.loads(r.read()) == {"ok": True, "why": ""}
+    finally:
+        srv.shutdown()
+    assert sent == ["TEST:0:3000", "TEST:3000:0", "TEST:0:5000", "TEST:0:2000"]

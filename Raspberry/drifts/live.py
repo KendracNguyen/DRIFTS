@@ -908,6 +908,10 @@ def make_handler(pipe: Pipeline):
                 self._send(200, b"ok", "text/plain")
             elif u.path == "/test" and q.get("what", [""])[0] in TESTS:
                 cmd = TESTS[q["what"][0]]           # the ESP32's pin test: TEST:<motor ms>:<buzzer ms>
+                ms = q.get("ms", [""])[0]
+                if ms.isdigit():                    # Outputs card: ?ms=3000 (0.5-5 s)
+                    ms = max(500, min(5000, int(ms)))
+                    cmd = "TEST:%d:%d" % ((ms, 0) if q["what"][0] == "vibration" else (0, ms))
                 pipe.link.send_command(cmd)
                 pipe.sent_log.append((round(time.time(), 1), cmd))
                 self._send(200, b"ok", "text/plain")
@@ -925,6 +929,10 @@ def make_handler(pipe: Pipeline):
                     self._send(409, b"car mode: turn on rig mode first (POST /rig?on=1)", "text/plain")
                     return
                 self._send(200, b"ok", "text/plain")
+            elif u.path == "/voice_test":
+                ok, why = speak_test(load_config().whisplay.audio_device)   # the LCD's speaker says "Test"
+                pipe.sent_log.append((round(time.time(), 1), "VOICE TEST"))
+                self._send(200, json.dumps({"ok": ok, "why": why}).encode(), "application/json")
             elif u.path == "/glasses" and hasattr(pipe.camera, "set_glasses_mode"):
                 pipe.camera.set_glasses_mode(q.get("mode", ["auto"])[0])
                 self._send(200, b"ok", "text/plain")
@@ -1084,6 +1092,18 @@ def _listener():
     if not _LISTENER:
         _LISTENER.append(NameListener(device=load_config().whisplay.audio_device))
     return _LISTENER[0]
+
+
+def speak_test(device: str, text: str = "Test") -> tuple:
+    """Voice test for the Outputs card: the Whisplay (LCD) speaker says the word. (ok, reason)."""
+    import shutil
+    if not shutil.which("espeak-ng"):
+        return False, "espeak-ng is not installed (sudo apt install espeak-ng)"
+    from drifts.startup import _espeak
+    wav = _espeak(text)
+    if wav is None:
+        return False, "espeak-ng could not make the clip"
+    return (True, "") if play_wav(wav, device) else (False, f"aplay could not play on {device}")
 
 
 def play_wav(path: Path, device: str) -> bool:
