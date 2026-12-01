@@ -1,0 +1,36 @@
+/* DRIFTS branding: maroon accent + logo. Loaded just before preflight.css. */
+.header-title { display: flex; align-items: center; gap: 8px; color: var(--ios-blue); }
+.header-logo { width: 34px; height: 34px; object-fit: contain; flex-shrink: 0; }
+.phone.dark-mode .header-logo { background: #F4E9EA; border-radius: 50%; padding: 3px; }
+
+/* The camera card is always dark: use the light maroon there so icons stay readable. */
+.vision-topbar svg { stroke: #E06777 !important; }
+.vision-standby-overlay button { background: #B13447 !important; }
+
+/* Pi mode: the Raspberry Pi camera stream in the camera card */
+#pi-stream { width: 100%; max-height: 360px; object-fit: contain; display: block; background: #000; }
+body.pi-mode #vision-canvas { display: none; }
+
+/* Raw sensor data card */
+.raw-head { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 8px; }
+.raw-head b { font-size: 13px; color: var(--ios-text); }
+.raw-src { font-size: 10.5px; color: var(--ios-subtext); font-weight: 600; }
+.raw-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.raw-grid .tele-box { padding: 8px 4px; }
+.raw-grid .tele-val { font-size: 13.5px; }
+.raw-grid .tele-val.raw-warn { color: var(--ios-red); }
+.raw-link { width: 100%; margin: -4px 0 12px; }
+
+/* Safety notice */
+.safety-notice { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  padding: 20px; background: rgba(20, 6, 9, 0.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.safety-card { max-width: 380px; width: 100%; background: #fff; border-radius: 22px; padding: 22px 20px 18px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.3); color: #1A1A1A; font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+.safety-logo { width: 56px; height: 56px; display: block; margin: 0 auto 6px; }
+.safety-card h2 { text-align: center; font-size: 21px; color: #86252D; margin-bottom: 12px; }
+.safety-card ul { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.safety-card li { font-size: 13.5px; line-height: 1.4; padding-left: 14px; position: relative; color: #3A3A3A; }
+.safety-card li::before { content: ""; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 50%; background: #86252D; }
+.safety-card li b { color: #1A1A1A; }
+.safety-ok { width: 100%; padding: 13px; border: none; border-radius: 14px; background: #86252D; color: #fff;
+  font-size: 15px; font-weight: 700; cursor: pointer; }

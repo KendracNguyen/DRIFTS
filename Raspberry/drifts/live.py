@@ -741,6 +741,12 @@ def make_handler(pipe: Pipeline):
                     self.wfile.write(body)
                 else:
                     self._send(404, b"no such font", "text/plain")
+            elif path == "/app":
+                self.send_response(301)
+                self.send_header("Location", "/app/")
+                self.end_headers()
+            elif path.startswith("/app/"):
+                self._app_file(path[len("/app/"):] or "index.html")
             elif path == "/compare":
                 self._send(200, PAGE_FILE.with_name("compare.html").read_bytes(), "text/html; charset=utf-8")
             elif path == "/status.json":
@@ -773,6 +779,22 @@ def make_handler(pipe: Pipeline):
                     pass
             else:
                 self._send(404, b"not found", "text/plain")
+
+        def _app_file(self, rel: str):
+            """A file of the phone app (drifts/app/). Only files inside that folder, known types."""
+            f = (APP_DIR / rel).resolve()
+            if APP_DIR.resolve() not in f.parents or not f.is_file() or f.suffix not in APP_TYPES:
+                self._send(404, b"not found", "text/plain")
+                return
+            body = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", APP_TYPES[f.suffix])
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            if f.name == "sw.js":
+                self.send_header("Service-Worker-Allowed", "/app/")
+            self.end_headers()
+            self.wfile.write(body)
 
         def _viewer(self) -> bool:
             """--viewers: everyone except this computer itself is a view-only visitor."""
@@ -1069,6 +1091,10 @@ PAGE_FILE = Path(__file__).with_name("dashboard.html")
 LOCAL_ADDRS = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 VIEWER_FPS, VIEWER_WIDTH, VIEWER_QUALITY = 5.0, 480, 55     # the visitors' stream (--viewers)
 FONT_DIR = Path(__file__).with_name("static") / "fonts"
+APP_DIR = Path(__file__).with_name("app")     # the phone app (tabs, camera, Garage), served at /app/
+APP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
+             ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json",
+             ".json": "application/json", ".md": "text/plain; charset=utf-8"}
 ICON_DIR = Path(__file__).with_name("static") / "icons"
 # "Add to Home Screen": the DRIFTS icon and name, full screen like an app
 WEB_MANIFEST = {

@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>DRIFTS — Driver Monitoring v3</title>
+<meta name="description" content="DRIFTS driver drowsiness monitoring prototype">
+
+<!-- Installable app (PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#86252D">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DRIFTS">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" type="image/png" href="drifts_mark.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+
+<!-- MediaPipe (pinned versions: change both here and in js/vision.js together) -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+
+<!-- Styles (order matters: later files override earlier ones) -->
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/navigation.css">
+<link rel="stylesheet" href="css/lockout.css">
+<link rel="stylesheet" href="css/trips.css">
+<link rel="stylesheet" href="css/ats.css">
+<link rel="stylesheet" href="css/garage.css">
+<link rel="stylesheet" href="css/header.css">
+<link rel="stylesheet" href="css/sheet.css">
+<link rel="stylesheet" href="css/drivemode.css">
+<link rel="stylesheet" href="css/devmode.css">
+<link rel="stylesheet" href="css/brand.css">
+<link rel="stylesheet" href="css/preflight.css">
+</head>
+<body>
+
+<div class="device-frame">
+  <div class="dynamic-island">
+    <div class="island-dot" id="island-cam-dot" title="Sensor / Camera Indicator"></div>
+  </div>
+  <div class="side-btn vol-up"></div>
+  <div class="side-btn vol-down"></div>
+  <div class="side-btn power"></div>
+
+  <div class="phone" id="phone-root">
+    <!-- Top Header -->
+    <div class="header">
+      <div class="statusbar">
+        <span id="clock-text">9:41</span>
+        <span id="ble-header-lbl" class="dev-only">DRIFTS Prototype</span>
+      </div>
+      <div class="header-title-row">
+        <div class="header-title"><img class="header-logo" src="drifts_mark.png" alt="">DRIFTS</div>
+        <!-- Live speed (GPS, or ATS telemetry in developer testing) -->
+        <div class="speed-pill idle" id="speed-pill" role="status" aria-live="off" aria-label="Current speed">
+          <span class="speed-val mono" id="speed-val">--</span>
+          <span class="speed-unit">mph</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Non-blocking In-App Notification Banner -->
+    <div class="toast-banner" id="toast-banner">
+      <span id="toast-text">Irregular driving detected! Activating FaceMesh...</span>
+      <button onclick="hideToast()" style="background:rgba(255,255,255,0.14);border:none;color:#FFFFFF;width:24px;height:24px;border-radius:50%;font-size:11px;font-weight:700;cursor:pointer;margin-left:10px;flex-shrink:0;">✕</button>
+    </div>
+
+
+    <!-- ==================== FULL-SCREEN LOCKOUT ALARM ==================== -->
+    <div class="lockout" id="lockout" role="alertdialog" aria-modal="true" aria-labelledby="lockout-title" aria-describedby="lockout-desc lockout-msg" hidden>
+      <div class="lockout-glow"></div>
+      <div class="lockout-top">
+        <div class="lockout-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/></svg>
+          <span id="lockout-title">Drowsiness Alarm</span>
+        </div>
+        <div class="lockout-time" id="lockout-time">10:08</div>
+        <div class="lockout-reason" id="lockout-desc">4 camera alerts this trip</div>
+        <div class="lockout-msg" id="lockout-msg">Pull over somewhere safe and rest. The alarm stops only when you hold the button.</div>
+      </div>
+      <div class="lockout-bottom">
+        <button class="lockout-route" onclick="navigateRestStop()">Find the Nearest Rest Stop</button>
+        <div class="safe-hold" id="safe-hold">
+          <svg class="safe-ring" viewBox="0 0 190 190" aria-hidden="true">
+            <circle class="safe-ring-track" cx="95" cy="95" r="86"/>
+            <circle class="safe-ring-fill" id="safe-ring-fill" cx="95" cy="95" r="86"/>
+          </svg>
+          <button class="safe-btn" id="safe-btn" aria-label="I am safe. Press and hold for 7 seconds to stop the alarm">
+            <span class="safe-btn-main">I am safe</span>
+            <span class="safe-btn-sub" id="safe-btn-sub">Hold 7s</span>
+          </button>
+        </div>
+        <div class="safe-hint" id="safe-hint" aria-live="polite">Press and hold for 7 seconds</div>
+      </div>
+    </div>
+
+    <!-- ==================== HOME SCREEN ==================== -->
+    <div class="screen active" id="screen-home">
+
+      <!-- COMBINED FUSION ALERTNESS SCORE -->
+      <div class="section-label">Unified Fusion Alertness Score</div>
+      <div class="card score-card">
+        <div class="gauge-wrap idle" id="gauge-wrap">
+          <svg width="86" height="86" viewBox="0 0 92 92">
+            <circle class="gauge-bg" cx="46" cy="46" r="38"></circle>
+            <circle class="gauge-fg" id="gauge-fg" cx="46" cy="46" r="38" stroke="#34C759" stroke-dasharray="238.8" stroke-dashoffset="28"></circle>
+          </svg>
+          <div class="gauge-center">
+            <div class="gauge-score" id="score-num">100</div>
+            <div class="gauge-max">/100</div>
+          </div>
+        </div>
+        <div class="score-detail">
+          <div class="score-status" id="status-text" style="color:#8E8E93;">Not Driving • Tap Start Driving</div>
+          <div class="ufas-alert-line" id="ufas-alert-line" style="display:none;">Camera alerts this trip: 0 of 4</div>
+          <div class="mono" id="home-collision-line" style="display:none;font-size:10.5px;font-weight:700;color:#8E8E93;margin:-4px 0 6px;">ATS Collision Score 100 • 0 hits</div>
+          <div class="bar-row">
+            <div class="bar-label">Sensors</div>
+            <div class="bar-track"><div class="bar-fill" id="bar-steer" style="width:12%;"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Eyes</div>
+            <div class="bar-track"><div class="bar-fill" id="bar-eyes" style="width:8%;"></div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Gaze</div>
+            <div class="bar-track"><div class="bar-fill" id="bar-gaze" style="width:10%;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STAGE 2: GATED MEDIAPIPE FACEMESH VERIFICATION (DROPDOWN) -->
+      <div class="section-label">
+        <span>Stage 2 • Conditional Face Verification</span>
+        <span id="cam-timer-lbl" class="mono" style="font-size:10px;text-transform:none;">Standby (Saves Battery)</span>
+      </div>
+
+      <div class="vision-card collapsed" id="vision-card">
+        <div class="vision-topbar" onclick="toggleCameraDropdown()">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span style="font-weight:600;">Driver Camera Feed</span>
+          </div>
+          <div class="vision-topbar-right">
+            <span class="vision-state-pill" id="vision-state-pill">SLEEPING</span>
+            <svg class="dropdown-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </div>
+
+        <!-- Visual 7s Verification Progress Bar -->
+        <div class="cam-timer-bar-wrap" id="cam-timer-bar-wrap">
+          <div class="cam-timer-bar-header">
+            <span>Driver Verification Timer</span>
+            <span class="mono" id="cam-timer-inline-txt">7.0s</span>
+          </div>
+          <div class="cam-timer-track">
+            <div class="cam-timer-bar-fill" id="cam-timer-bar-fill"></div>
+          </div>
+        </div>
+
+        <div class="vision-collapsible" id="vision-collapsible">
+          <div class="vision-viewport">
+            <video id="webcam-video" playsinline muted></video>
+            <canvas id="vision-canvas"></canvas>
+
+            <!-- Standby Power-Saving Curtain (Shown when Stage 1 driving is normal) -->
+            <div class="vision-standby-overlay" id="vision-standby-overlay">
+              <div class="standby-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </div>
+              <div style="font-size:14px;font-weight:700;color:#fff;">Camera in Low-Power Standby</div>
+              <p style="font-size:11.5px;color:#8E8E93;max-width:260px;margin-top:4px;line-height:1.4;">
+                Face detection automatically rolls into action when phone sensors detect irregular driving.
+              </p>
+              <button onclick="activateStage2Vision('Manual Camera Verification')" style="margin-top:12px;padding:7px 16px;border-radius:999px;background:var(--ios-blue);color:#fff;border:none;font-size:12px;font-weight:600;cursor:pointer;">
+                Wake Camera Now
+              </button>
+            </div>
+
+            <!-- Live Vision HUD Metrics -->
+            <div class="vision-hud-bottom">
+              <div class="hud-chip mono">
+                EAR: <strong id="hud-ear" style="color:#30D158;">0.31</strong> | PERCLOS: <strong id="hud-perclos">0%</strong>
+              </div>
+              <div class="hud-chip mono">
+                POSE: <strong id="hud-pose">0° / 0°</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- RAW SENSOR DATA: face from the Pi camera, driving from the G29 wheel (js/pi.js) -->
+      <div class="section-label">Raw Sensor Data</div>
+      <div class="card raw-card">
+        <div class="raw-head"><b>Face</b><span class="raw-src" id="raw-face-src">Pi not connected</span></div>
+        <div class="raw-grid">
+          <div class="tele-box"><div class="tele-lbl">EAR</div><div class="tele-val mono" id="raw-ear">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">MAR</div><div class="tele-val mono" id="raw-mar">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">PERCLOS</div><div class="tele-val mono" id="raw-perclos">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Eyes</div><div class="tele-val mono" id="raw-eyes">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Yaw</div><div class="tele-val mono" id="raw-yaw">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Pitch</div><div class="tele-val mono" id="raw-pitch">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Roll</div><div class="tele-val mono" id="raw-roll">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Gaze</div><div class="tele-val mono" id="raw-gaze">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Blinks</div><div class="tele-val mono" id="raw-blink">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Yawns</div><div class="tele-val mono" id="raw-yawns">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Nods</div><div class="tele-val mono" id="raw-nods">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Face score</div><div class="tele-val mono" id="raw-facescore">--</div></div>
+        </div>
+        <div class="raw-head"><b>Driving</b><span class="raw-src" id="raw-wheel-src">Wheel not linked</span></div>
+        <div class="raw-grid">
+          <div class="tele-box"><div class="tele-lbl">Steer</div><div class="tele-val mono" id="raw-steer">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Steer rate</div><div class="tele-val mono" id="raw-rate">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Throttle</div><div class="tele-val mono" id="raw-throttle">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Brake</div><div class="tele-val mono" id="raw-brake">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Reversals</div><div class="tele-val mono" id="raw-reversals">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="raw-still">--</div></div>
+        </div>
+        <button class="ble-btn primary raw-link" id="raw-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
+        <div id="raw-car" hidden>
+          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
+          <div class="raw-grid">
+            <div class="tele-box"><div class="tele-lbl">Alert score</div><div class="tele-val mono" id="raw-score">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="raw-level">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Speed</div><div class="tele-val mono" id="raw-speed">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">RPM</div><div class="tele-val mono" id="raw-rpm">--</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NEAREST REST STOP -->
+      <div class="section-label">Nearest Safe Pull-Over</div>
+      <div class="rest-card">
+        <div class="rest-info-row">
+          <div>
+            <div class="rest-name">Rest areas near you</div>
+            <div class="rest-meta" id="rest-meta">Opens Maps with rest stops around your location</div>
+          </div>
+        </div>
+        <div class="rest-actions">
+          <button class="btn-primary" onclick="navigateRestStop()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+            Find a Rest Stop
+          </button>
+          <button class="btn-sos" onclick="triggerSOS()" title="Contact your emergency contact" aria-label="Contact your emergency contact">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.3 1.8.6 2.7a2 2 0 01-.5 2.1L8 9.7a16 16 0 006 6l1.2-1.2a2 2 0 012.1-.5c.9.3 1.8.5 2.7.6a2 2 0 011.7 2z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- DRIVING SESSION: START DRIVING / I HAVE ARRIVED -->
+      <button class="btn-arrived btn-start" id="btn-session" onclick="toggleDrivingSession()">
+        <svg id="btn-session-icon-start" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+        <svg id="btn-session-icon-end" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <span id="btn-session-lbl">Start Driving</span>
+      </button>
+    </div>
+
+    <!-- ==================== HISTORY & LOGS SCREEN ==================== -->
+    <div class="screen" id="screen-history">
+      <div class="section-label">
+        <span>UFAS Log • Last 7 Trips <span id="trip-count-lbl" style="letter-spacing:0;font-weight:500;color:#8E8E93;">0 of 7</span></span>
+        <button class="trip-clear" id="trip-clear-btn" onclick="clearTripLog()">Clear</button>
+      </div>
+      <div class="card">
+        <div class="trip-chart" id="trip-chart"></div>
+        <div class="trip-chart-note">Lowest UFAS reached on each trip. Tap a bar or a trip to see its important events.</div>
+      </div>
+      <div id="trip-list"></div>
+
+      <div class="section-label">Live Sensor-to-Vision Gate Log</div>
+      <div class="log-feed mono" id="event-log-list">
+        <div class="log-entry">[SYSTEM] Stage 1 motion & GPS sentinel active. FaceMesh in low-power standby.</div>
+      </div>
+    </div>
+
+    <!-- ==================== DEVICES & SENSORS SCREEN ==================== -->
+    <div class="screen" id="screen-devices">
+      <!-- STAGE 1: PHONE TELEMETRY SENTINEL -->
+      <div class="section-label">
+        <span>Stage 1 • Phone Sensor Sentinel</span>
+        <span id="sensor-source-lbl" style="font-size:10.5px;color:#8E8E93;text-transform:none;">Awaiting Link</span>
+      </div>
+      <div class="card">
+        <div class="sentinel-header">
+          <div class="sentinel-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <span>Motion, Gyro & GPS Monitor</span>
+          </div>
+          <span class="sensor-status-pill" id="sensor-status-pill">Unlinked</span>
+        </div>
+
+        <div class="telemetry-wrap unlinked" id="telemetry-wrap">
+          <div class="telemetry-grid">
+            <div class="tele-box">
+              <div class="tele-lbl">Accel G-Force</div>
+              <div class="tele-val mono" id="tele-gforce">1.00g</div>
+              <div class="tele-sub" id="tele-g-status">Smooth</div>
+            </div>
+            <div class="tele-box">
+              <div class="tele-lbl">Steer / Yaw</div>
+              <div class="tele-val mono" id="tele-gyro">0.0°/s</div>
+              <div class="tele-sub" id="tele-Steer-status">Stable Lane</div>
+            </div>
+            <div class="tele-box">
+              <div class="tele-lbl">AnomalyIdx</div>
+              <div class="tele-val mono" id="tele-anomaly" style="color:#34C759;">0%</div>
+              <div class="tele-sub">Trig @ &gt;50%</div>
+            </div>
+          </div>
+
+          <!-- Professional Overlay Button shown until user links sensors -->
+          <div class="sensor-overlay" id="sensor-overlay">
+            <button class="btn-sensor-overlay" id="btn-enable-sensors" onclick="enableHardwareSensors()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
+              <span>Link Phone Sensors & Camera</span>
+            </button>
+            <div class="sensor-overlay-sub">Grants Accelerometer, Gyro, GPS & camera access in one tap</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STAGE 1b: LOGITECH G29 WHEEL & PEDAL SENTINEL (Developer mode) -->
+      <div class="section-label dev-only">
+        <span>Stage 1b • G29 Wheel & Pedals</span>
+        <span id="wheel-source-lbl" style="font-size:10.5px;color:#8E8E93;text-transform:none;">Awaiting Link</span>
+      </div>
+      <div class="card dev-only">
+        <div class="sentinel-header">
+          <div class="sentinel-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10.5l6.2 1M14.3 11.5l6.2-1M12 14.5V21"/></svg>
+            <span>Steering & Pedal Monitor</span>
+          </div>
+          <span class="sensor-status-pill" id="wheel-status-pill">Unlinked</span>
+        </div>
+
+        <div class="telemetry-wrap unlinked" id="wheel-wrap">
+          <div class="telemetry-grid" style="display:block;">
+            <div class="wheel-row">
+              <div class="wheel-dial">
+                <svg viewBox="-50 -50 100 100">
+                  <g id="g29-wheel-graphic">
+                    <circle r="42" fill="none" stroke="var(--ios-blue)" stroke-width="7"/>
+                    <rect x="-3" y="-49" width="6" height="7" rx="1.5" fill="#FF3B30"/>
+                    <path d="M -40 4 L -13 8 L -9 24 L 9 24 L 13 8 L 40 4" fill="none" stroke="var(--ios-blue)" stroke-width="6" stroke-linejoin="round"/>
+                    <circle r="11" fill="#F2F2F7" stroke="var(--ios-blue)" stroke-width="3"/>
+                  </g>
+                </svg>
+              </div>
+              <div class="wheel-readouts">
+                <div class="wheel-angle mono" id="wheel-angle">+0.0°</div>
+                <div class="pedal-row">
+                  <span class="pedal-lbl">Throttle</span>
+                  <div class="pedal-track"><div class="pedal-fill" id="pedal-throttle" style="background:#34C759;"></div></div>
+                  <span class="pedal-pct mono" id="pedal-throttle-pct">0%</span>
+                </div>
+                <div class="pedal-row">
+                  <span class="pedal-lbl">Brake</span>
+                  <div class="pedal-track"><div class="pedal-fill" id="pedal-brake" style="background:#FF3B30;"></div></div>
+                  <span class="pedal-pct mono" id="pedal-brake-pct">0%</span>
+                </div>
+                <div class="pedal-row">
+                  <span class="pedal-lbl">Clutch</span>
+                  <div class="pedal-track"><div class="pedal-fill" id="pedal-clutch" style="background:#FF9500;"></div></div>
+                  <span class="pedal-pct mono" id="pedal-clutch-pct">0%</span>
+                </div>
+              </div>
+            </div>
+            <div class="wheel-metrics">
+              <div class="tele-box">
+                <div class="tele-lbl">Steer Rate</div>
+                <div class="tele-val mono" id="wheel-rate">0°/s</div>
+                <div class="tele-sub" id="wheel-rate-status">Smooth</div>
+              </div>
+              <div class="tele-box">
+                <div class="tele-lbl">Reversals</div>
+                <div class="tele-val mono" id="wheel-srr">0/min</div>
+                <div class="tele-sub">Micro-corrections</div>
+              </div>
+              <div class="tele-box">
+                <div class="tele-lbl">Still Time</div>
+                <div class="tele-val mono" id="wheel-still">0.0s</div>
+                <div class="tele-sub" id="wheel-still-status">Active Hands</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sensor-overlay" id="wheel-overlay">
+            <button class="btn-sensor-overlay" onclick="enableWheelInput()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+              <span>Link G29 Wheel</span>
+            </button>
+            <div class="sensor-overlay-sub" id="wheel-overlay-sub">Plug in the wheel, then tap and press any wheel button</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STAGE 1c: AMERICAN TRUCK SIMULATOR TELEMETRY (via ats_bridge.py) (Developer mode) -->
+      <div class="section-label dev-only">
+        <span>Stage 1c • American Truck Simulator</span>
+        <span id="ats-source-lbl" style="font-size:10.5px;color:#8E8E93;text-transform:none;">Bridge Offline</span>
+      </div>
+      <div class="card dev-only">
+        <div class="sentinel-header">
+          <div class="sentinel-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2"><rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+            <span>Collision & Fine Monitor</span>
+          </div>
+          <span class="sensor-status-pill" id="ats-status-pill">Offline</span>
+        </div>
+
+        <div class="telemetry-wrap unlinked" id="ats-wrap">
+          <div class="telemetry-grid">
+            <div class="tele-box">
+              <div class="tele-lbl">Collision Score</div>
+              <div class="tele-val mono" id="ats-score" style="color:#34C759;">100</div>
+              <div class="tele-sub" id="ats-collisions">0 collisions</div>
+            </div>
+            <div class="tele-box">
+              <div class="tele-lbl">Truck Damage</div>
+              <div class="tele-val mono" id="ats-damage">0.0%</div>
+              <div class="tele-sub" id="ats-damage-sub">Cabin / Chassis</div>
+            </div>
+            <div class="tele-box">
+              <div class="tele-lbl">Speed</div>
+              <div class="tele-val mono" id="ats-speed">0 mph</div>
+              <div class="tele-sub" id="ats-fines">0 fines</div>
+            </div>
+          </div>
+          <div class="sensor-overlay" id="ats-overlay">
+            <button class="btn-sensor-overlay" onclick="connectATS()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+              <span>Connect ATS Bridge</span>
+            </button>
+            <div class="sensor-overlay-sub" id="ats-overlay-sub">Run ats_bridge.py on the PC, then tap</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:12px;">
+          <input id="ats-url" class="mono" value="ws://localhost:8765" spellcheck="false"
+            style="flex:1;min-width:0;font-size:11.5px;">
+          <button class="ats-disconnect-btn" onclick="disconnectATS()">Disconnect</button>
+        </div>
+        <div class="tele-sub" id="ats-last-event" style="margin-top:8px;font-size:11px;">No events yet</div>
+      </div>
+
+      <!-- OUTPUT: BLUETOOTH LINK TO ESP32 / RASPBERRY PI (Developer mode) -->
+      <div class="section-label dev-only">
+        <span>Output • DRIFTS Module (Bluetooth)</span>
+        <span id="ble-source-lbl" style="font-size:10.5px;color:#8E8E93;text-transform:none;">Not Linked</span>
+      </div>
+      <div class="card dev-only">
+        <div class="sentinel-header">
+          <div class="sentinel-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>
+            <span id="ble-device-name">ESP32 / Raspberry Pi</span>
+          </div>
+          <span class="sensor-status-pill" id="ble-status-pill">Unlinked</span>
+        </div>
+
+        <label class="ble-toggle-row">
+          <span>Signal when camera activates<small>Sends CAM ON / CAM OFF with the trigger source</small></span>
+          <input type="checkbox" id="ble-opt-camera" checked>
+        </label>
+        <label class="ble-toggle-row">
+          <span>Module handles alarm sound<small>The phone goes silent once you tap Link Module; the module drives the buzzer &amp; motors</small></span>
+          <input type="checkbox" id="ble-opt-interventions" checked onchange="updateSoundOwner()">
+        </label>
+        <label class="ble-toggle-row">
+          <span>Stream alertness score<small>Score once per second</small></span>
+          <input type="checkbox" id="ble-opt-score">
+        </label>
+
+        <div class="ble-actions">
+          <button class="ble-btn primary" id="ble-connect-btn" onclick="connectBLE()">Link Module</button>
+          <button class="ble-btn" id="ble-test-btn" onclick="sendBLETest()" disabled>Test Signal</button>
+          <button class="ble-btn" id="ble-disconnect-btn" onclick="disconnectBLE(true)" disabled>Unlink</button>
+        </div>
+        <div class="ble-log mono">
+          <div>Sent: <b id="ble-last-sent">—</b></div>
+          <div>Module: <b id="ble-last-ack">—</b></div>
+          <div>Alarm sound: <b id="ble-sound-owner">This phone</b></div>
+        </div>
+        <div class="tele-sub" id="ble-support-note" style="margin-top:6px;font-size:10.5px;">Works in Chrome/Edge on Android, Windows, macOS &amp; ChromeOS. On iPhone use the Bluefy browser.</div>
+      </div>
+
+      <div class="section-label">Smartphone Web APIs</div>
+      <div class="device-item" onclick="enableHardwareSensors()">
+        <div class="device-left">
+          <div>
+            <div class="device-name">Accelerometer & Gyroscope</div>
+            <div class="device-status" id="dev-motion-status" style="color:#FF9500;">Tap to bind DeviceMotion API</div>
+          </div>
+        </div>
+        <span class="bind-pill">Bind ›</span>
+      </div>
+
+      <div class="device-item" onclick="enableHardwareSensors()">
+        <div class="device-left">
+          <div>
+            <div class="device-name">HTML5 Geolocation (GPS Speed)</div>
+            <div class="device-status" id="dev-gps-status" style="color:#FF9500;">Tap to bind Geolocation API</div>
+          </div>
+        </div>
+        <span class="bind-pill">Bind ›</span>
+      </div>
+
+      <div class="device-item dev-only" onclick="enableWheelInput()">
+        <div class="device-left">
+          <div>
+            <div class="device-name">Logitech G29 Wheel & Pedals</div>
+            <div class="device-status" id="dev-wheel-status" style="color:#FF9500;">Tap to bind Gamepad API</div>
+          </div>
+        </div>
+        <span class="bind-pill">Bind ›</span>
+      </div>
+
+      <div class="device-item" onclick="activateStage2Vision('Camera Test from Sensors Tab', 'M', { test: true })">
+        <div class="device-left">
+          <div>
+            <div class="device-name">Front Facing Camera (MediaPipe)</div>
+            <div class="device-status" id="dev-cam-status" style="color:#34C759;">Gated Standby • 468 Landmarks</div>
+          </div>
+        </div>
+        <span class="bind-pill">Test ›</span>
+      </div>
+
+      <!-- Deep scroll spacer to trigger Easter Egg after scrolling down for a while -->
+      <div style="height: 1150px; pointer-events: none;"></div>
+      <div id="sensors-easter-egg" style="text-align: center; font-size: 11px; color: #8E8E93; padding: 24px 0 14px; opacity: 0; transition: opacity 0.6s ease; letter-spacing: 0.3px;">
+        Developed By David Mendoza <br> V0.1.1
+      </div>
+    </div>
+
+    <!-- ==================== PROFILE SCREEN ==================== -->
+    <div class="screen" id="screen-profile">
+      <div class="section-label">Driver Profile & Gate Settings</div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Driver Profile</div>
+          <div class="setting-sub">Sensor-Gated DMS • Active Protection</div>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Auto-Sleep Camera After Clear</div>
+          <div class="setting-sub">Return camera to standby after 7s verification timer</div>
+        </div>
+        <input type="checkbox" id="chk-autosleep" checked onchange="saveSettings()">
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Appearance • Dark Mode</div>
+          <div class="setting-sub">iOS low-glare dark cabin appearance</div>
+        </div>
+        <input type="checkbox" id="chk-darkmode" onchange="toggleNightMode(); saveSettings()">
+      </div>
+
+      <!-- DRIVING ALERT PREFERENCES -->
+      <div class="section-label">Driving Alert Preferences</div>
+      <div class="setting-row">
+        <div style="padding-right: 10px;">
+          <div class="setting-label">Full-Screen Alarm</div>
+          <div class="setting-sub">Each camera alert lowers the score 25 pts; recovers ~5 pts/min</div>
+        </div>
+        <select class="setting-select" id="sel-lockout-alerts" onchange="updateUfasAlertLine(); saveSettings()" aria-label="Camera alerts before the full-screen alarm">
+          <option value="3">After 3 alerts</option>
+          <option value="4" selected>After 4 alerts</option>
+          <option value="5">After 5 alerts</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <div style="padding-right: 10px;">
+          <div class="setting-label">Routine Face Check</div>
+          <div class="setting-sub">Wakes the camera for a quick check while driving. Doesn't lower the score</div>
+        </div>
+        <select class="setting-select" id="sel-facecheck" onchange="saveSettings()" aria-label="How often to run a routine face check">
+          <option value="0">Off</option>
+          <option value="10">Every 10 min</option>
+          <option value="15" selected>Every 15 min</option>
+          <option value="30">Every 30 min</option>
+        </select>
+      </div>
+
+      <div class="intervention-card">
+        <div class="intervention-row">
+          <div class="intervention-left">
+            <div class="intervention-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15v-3a9 9 0 0118 0v3"/><path d="M21 16a2 2 0 01-2 2h-1v-6h1a2 2 0 012 2v2z"/><path d="M3 16a2 2 0 002 2h1v-6H5a2 2 0 00-2 2v2z"/></svg>
+            </div>
+            <div>
+              <div class="intervention-name">Cabin Audio Siren</div>
+              <div class="intervention-sub" id="sub-audio">WebAudio Synthesizer • <span id="lbl-siren-hz">880Hz</span></div>
+              <div class="sound-owner dev-only" id="sub-audio-owner" style="color:#8E8E93;">Sound plays on this phone</div>
+            </div>
+          </div>
+          <div class="status-pill standby" id="pill-audio" onclick="toggleManualIntervention('audio')">Standby</div>
+        </div>
+        <!-- Buzzer Sound Controls -->
+        <div class="audio-controls">
+          <div class="audio-ctrl-row">
+            <span>Volume (<span id="lbl-siren-vol">70%</span>)</span>
+            <input type="range" id="slider-siren-vol" min="0" max="100" value="70" oninput="updateSirenSettings()" onchange="saveSettings()">
+          </div>
+          <div class="audio-ctrl-row">
+            <span>Buzzer Tone</span>
+            <div class="tone-pills">
+              <button class="tone-pill" onclick="setSirenTone(660, 'sine', this); saveSettings()">Soft</button>
+              <button class="tone-pill selected" onclick="setSirenTone(880, 'sawtooth', this); saveSettings()">Chime</button>
+              <button class="tone-pill" onclick="setSirenTone(1200, 'square', this); saveSettings()">Piercing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EMERGENCY CONTACT: used by the SOS button. Never emergency services. -->
+      <div class="section-label">Emergency Contact</div>
+      <div class="card contact-card">
+        <div class="contact-fields">
+          <label class="maint-field"><span>Name</span>
+            <input class="maint-input" id="contact-name" maxlength="40" placeholder="e.g. Mom" autocomplete="off"></label>
+          <label class="maint-field"><span>Phone number</span>
+            <input class="maint-input mono" id="contact-phone" type="tel" inputmode="tel" maxlength="20" placeholder="(555) 123-4567" autocomplete="off"></label>
+        </div>
+        <div class="maint-actions">
+          <button class="ble-btn primary" onclick="saveEmergencyContact()">Save Contact</button>
+          <button class="ble-btn" id="contact-clear-btn" onclick="clearEmergencyContact()">Remove</button>
+        </div>
+        <div class="tele-sub contact-note" id="contact-status">The SOS button on the Monitor tab will call or text this person. DRIFTS never contacts emergency services.</div>
+      </div>
+
+      <!-- DEVELOPER MODE: reveals prototype hardware (G29 wheel, Bluetooth module, seat vibration) -->
+      <div class="section-label">Developer Mode</div>
+      <div class="setting-row">
+        <div style="padding-right: 10px;">
+          <div class="setting-label">Developer Mode</div>
+          <div class="setting-sub">Show prototype tools: G29 wheel, ATS simulator, DRIFTS Bluetooth module &amp; seat vibration</div>
+        </div>
+        <input type="checkbox" id="chk-devmode" onchange="setDeveloperMode(this.checked)" aria-label="Developer mode">
+      </div>
+      <div class="intervention-card dev-only">
+        <div class="intervention-row">
+          <div class="intervention-left">
+            <div class="intervention-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3"/></svg>
+            </div>
+            <div>
+              <div class="intervention-name">Haptic / Seat Vibration</div>
+              <div class="intervention-sub" id="sub-seat">Phone Vibration API + 4x ERM Array</div>
+            </div>
+          </div>
+          <div class="status-pill standby" id="pill-seat" onclick="toggleManualIntervention('seat')">Standby</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ==================== GARAGE: CAR MAINTENANCE TRACKER ==================== -->
+    <div class="screen" id="screen-garage">
+      <div class="section-label">My Vehicle</div>
+      <div class="card" id="garage-vehicle"></div>
+
+      <div class="section-label">
+        <span>Service Schedule</span>
+        <button class="trip-clear" onclick="addMaintItem()">+ Add</button>
+      </div>
+      <div id="garage-items"></div>
+
+      <div class="section-label">
+        <span>Service History</span>
+        <button class="trip-clear" id="maint-clear-btn" onclick="clearMaintHistory()">Clear</button>
+      </div>
+      <div id="garage-history"></div>
+
+      <div class="section-label">Backup</div>
+      <div class="card">
+        <div class="maint-actions">
+          <button class="ble-btn primary" onclick="exportGarageBackup()">Save Backup</button>
+          <button class="ble-btn" onclick="document.getElementById('garage-import-file').click()">Load Backup</button>
+        </div>
+        <input type="file" id="garage-import-file" accept=".json,application/json" hidden onchange="importGarageBackup(this)">
+        <div class="tele-sub backup-note" id="garage-backup-note">Saves your Garage to a file on your phone. If you delete DRIFTS, load the file after reinstalling to get everything back.</div>
+      </div>
+    </div>
+
+    <!-- Bottom sheet used by SOS and Garage backup conflicts (filled by js/sheet.js) -->
+    <div class="sheet-backdrop" id="sheet-backdrop" hidden onclick="if (event.target === this) closeSheet()">
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <div class="navbar">
+      <div class="nav-driving-note" aria-live="polite">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span>Driving mode<small>Other tabs unlock when you arrive</small></span>
+      </div>
+      <div class="nav-item active" id="nav-home" onclick="showScreen('home')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+        <div class="nav-label">Monitor</div>
+      </div>
+      <div class="nav-item" id="nav-history" onclick="showScreen('history')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l2 6 4-12 2 6h6"/></svg>
+        <div class="nav-label">Logs</div>
+      </div>
+      <div class="nav-item" id="nav-garage" onclick="showScreen('garage')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 17v-4l2.2-5.6A2 2 0 0 1 7.1 6h9.8a2 2 0 0 1 1.9 1.4L21 13v4z"/><path d="M3 13h18"/><path d="M6 17v2M18 17v2"/></svg>
+        <div class="nav-label">Garage</div>
+        <span class="nav-badge" id="nav-garage-badge" hidden></span>
+      </div>
+      <div class="nav-item" id="nav-devices" onclick="showScreen('devices')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg>
+        <div class="nav-label">Sensors</div>
+      </div>
+      <div class="nav-item" id="nav-profile" onclick="showScreen('profile')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
+        <div class="nav-label">Profile</div>
+      </div>
+    </div>
+  </div>
+  <div class="home-indicator"></div>
+</div>
+
+<!-- App scripts. They share one global scope, so order matters: main.js must be last. -->
+<script src="js/state.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sensors.js"></script>
+<script src="js/session.js"></script>
+<script src="js/wheel.js"></script>
+<script src="js/ats.js"></script>
+<script src="js/ble.js"></script>
+<script src="js/trips.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/fusion.js"></script>
+<script src="js/devmode.js"></script>
+<script src="js/maintenance.js"></script>
+<script src="js/gps.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/sheet.js"></script>
+<script src="js/sos.js"></script>
+<script src="js/drivemode.js"></script>
+<script src="js/facecheck.js"></script>
+<script src="js/garage-backup.js"></script>
+<script src="js/pi.js"></script>
+<script src="js/main.js"></script>
+<script src="js/pwa.js"></script>
+
+<!-- Phone safety notice (shown once a week) -->
+<script src="js/safety-notice.js"></script>
+</body>
+</html>
