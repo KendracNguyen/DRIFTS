@@ -59,3 +59,23 @@ body.pi-mode #vision-canvas { display: none; }
   border-radius: 10px; font: inherit; font-size: 15px; text-align: right; color: var(--ios-text);
   background: var(--ios-card, #fff); }
 .profile-name-input:focus { outline: 2px solid var(--ios-blue); outline-offset: 1px; }
+
+/* Pi camera calibration card (Sensors): a brief look at the driver with a red / green oval */
+.camcal-preview { position: relative; margin: 10px 0 6px; border-radius: 14px; overflow: hidden; background: #000;
+  aspect-ratio: 4 / 3; }
+.camcal-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camcal-preview img.mirrored { transform: scaleX(-1); }
+.camcal-oval { position: absolute; left: 50%; top: 50%; width: 42%; height: 72%; transform: translate(-50%, -50%);
+  border: 3px solid #FF3B30; border-radius: 50%; box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.28);
+  transition: border-color 0.25s ease; }
+.camcal-oval.ok { border-color: #34C759; }
+.camcal-done { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.35); }
+.camcal-status { margin: 4px 2px 10px; }
+.camcal-hint { font-size: 14px; font-weight: 700; color: var(--ios-text); text-align: center; margin-bottom: 8px; }
+.camcal-hint.ok { color: #34C759; }
+.camcal-hint.bad { color: #FF3B30; }
+.camcal-track { height: 6px; border-radius: 3px; background: rgba(60, 60, 67, 0.14); overflow: hidden; }
+.camcal-fill { height: 100%; width: 0; background: var(--ios-blue); transition: width 0.25s ease; }
+.camcal-action { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
+.camcal-action .btn-sensor-overlay { position: static; }
