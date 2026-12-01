@@ -59,7 +59,3 @@ body.pi-mode #vision-canvas { display: none; }
   border-radius: 10px; font: inherit; font-size: 15px; text-align: right; color: var(--ios-text);
   background: var(--ios-card, #fff); }
 .profile-name-input:focus { outline: 2px solid var(--ios-blue); outline-offset: 1px; }
-
-/* LCD Screen: Dark / Light (Profile) */
-.lcd-seg { flex: 0 0 132px; }
-.lcd-seg button { padding: 7px 0; }

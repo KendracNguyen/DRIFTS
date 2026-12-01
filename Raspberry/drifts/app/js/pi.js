@@ -225,20 +225,23 @@ async function setLcdTheme(mode) {
   if (!PI.on) return;
   try {
     const r = await fetch(piUrl('/lcd_theme?mode=' + mode), { method: 'POST' });
-    if (!r.ok) { logEvent(`[LCD] The Pi refused the screen change (${r.status}).`, 'warn'); return; }
+    if (!r.ok) { logEvent(`[LCD] The Pi refused the screen change (${r.status}).`, 'warn'); lcdRender(); return; }
     const j = await r.json();
     if (PI.st) PI.st.lcd_theme = j.theme;
     lcdRender();
     logEvent(`[LCD] ${j.theme === 'light' ? 'Light' : 'Dark'} screen on the DRIFTS display.`);
-  } catch (e) { logEvent('[LCD] Could not reach the Pi.', 'warn'); }
+  } catch (e) { logEvent('[LCD] Could not reach the Pi.', 'warn'); lcdRender(); }   // put the toggle back
 }
 
 function lcdRender() {
   const theme = PI.on && PI.st ? PI.st.lcd_theme : null;
   const row = document.getElementById('row-lcd-theme');
   if (row) row.hidden = !theme;                       // no Pi, or the Pi runs without the LCD
-  document.getElementById('lcd-dark')?.classList.toggle('on', theme === 'dark');
-  document.getElementById('lcd-light')?.classList.toggle('on', theme === 'light');
+  const chk = document.getElementById('chk-lcd-dark');
+  if (chk) chk.checked = theme === 'dark';
+  const sub = document.getElementById('lcd-theme-sub');
+  if (sub) sub.textContent = theme === 'light' ? 'Light mode on the DRIFTS onboard LCD screen'
+                                               : 'Dark mode on the DRIFTS onboard LCD screen';
 }
 
 setInterval(piRenderRaw, 200);
