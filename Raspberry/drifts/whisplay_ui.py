@@ -88,7 +88,7 @@ BOOT_S = 4.0
 S = 2                       # drawn at 2x, then scaled down: smooth arcs and text
 
 # Every screen. The UI picks one by itself (WhisplayUI.view); there are no pages to flip.
-VIEWS = ("welcome", "calibration", "score", "awake", "shutdown", "select", "face")
+VIEWS = ("welcome", "calibration", "score", "awake", "shutdown", "face")
 DONE_S = 3.0                # "Calibration complete" stays this long
 
 
@@ -584,54 +584,6 @@ def view_awake(c: Canvas, st: UiState, ctx: dict, now: float = 0.0) -> None:
     footer(c, "Listening..." if aw.get("listening") else "Or press the side button", y=260)
 
 
-SELECT_ART = ASSETS / "select_driver.png"      # the Select Driver artwork (square)
-_select_cache: dict = {}
-CARD, CARD_ON, PILL = (34, 4, 10), (24, 64, 34), (20, 2, 6)
-
-
-def select_background():
-    """The Select Driver artwork, square at the top, its maroon carried on below."""
-    if "img" not in _select_cache:
-        from PIL import Image
-        try:
-            art = Image.open(SELECT_ART).convert("RGB")
-            bg = Image.new("RGB", (W * S, H * S), art.getpixel((art.width // 2, art.height - 4)))
-            bg.paste(art.resize((W * S, W * S), Image.LANCZOS), (0, 0))
-            _select_cache["img"] = bg
-        except (OSError, ValueError):
-            _select_cache["img"] = None
-    return _select_cache["img"]
-
-
-def view_select(c: Canvas, st: UiState, ctx: dict) -> None:
-    """Who's driving: the drivers from the phone app, and Guest."""
-    sel = ctx.get("select") or {}
-    bg = select_background()
-    if bg is not None:
-        c.img.paste(bg, (0, 0))
-    else:
-        icon(c, "user", 120, 46, INK, 44)
-        c.text(120, 92, "SELECT DRIVER", 20, 700, INK, "mm")
-    names = sel.get("names") or ["Guest"]
-    hi, chosen = sel.get("highlight", 0), sel.get("chosen")
-    first = max(0, min(hi - 2, len(names) - 3))                 # three rows show; the highlight stays in view
-    for row, i in enumerate(range(first, min(len(names), first + 3))):
-        n = names[i]
-        y = 120 + row * 34
-        on = chosen == n
-        sel_row = i == hi and not chosen
-        c.rrect(34, y - 14, 206, y + 14, 10, fill=CARD_ON if on else CARD,
-                outline=INK if sel_row else None, width=1.5)
-        if on:
-            icon(c, "check", 54, y, GREEN, 16, bg=CARD_ON)
-        else:
-            icon(c, "user", 54, y, MUTED if n == "Guest" else INK, 15, bg=CARD)
-        c.text(72, y, n, 15, 700, INK if n != "Guest" or on else MUTED, "lm")
-    c.rrect(46, 236, 194, 264, 14, fill=PILL)
-    icon(c, "mic", 66, 250, RED, 16, bg=PILL)
-    c.text(82, 250, sel.get("status") or "", 13, 600, INK, "lm")
-
-
 def view_face(c: Canvas, st: UiState, ctx: dict) -> None:
     """The camera, mirrored, with an oval to put the face in; then the calibration."""
     from PIL import Image
@@ -674,7 +626,7 @@ def view_shutdown(c: Canvas, st: UiState, ctx: dict) -> None:
 
 
 DRAW = {"welcome": view_welcome, "calibration": view_calibration, "score": view_score,
-        "shutdown": view_shutdown, "select": view_select, "face": view_face}
+        "shutdown": view_shutdown, "face": view_face}
 
 
 def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optional[str] = None,
@@ -686,7 +638,7 @@ def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optiona
     if not booted:
         view = "welcome"
     c = Canvas()
-    if view not in ("welcome", "select", "face"):   # full-screen: no header bar
+    if view not in ("welcome", "face"):   # full-screen: no header bar
         header(c, st)
     if view == "awake":
         view_awake(c, st, ctx, now)
@@ -1167,15 +1119,14 @@ class WhisplayUI:
         self._next_awake = 0.0                  # earliest time for the next automatic check
         self.awake_until = 0.0                  # asking until
         self.awake_ok_until = 0.0               # "Thank you" until
-        # Who's driving, the face check and the calibration (drifts/startup.py): needs the
-        # camera pipeline's hooks (drivers, choose_driver; frame and calibrate for the face part)
+        # The face check and the calibration (drifts/startup.py): needs the camera pipeline's
+        # hooks (frame for the face check, calibrate). Who is driving is set in the phone app.
         self.startup = None
-        if cfg.select_driver and "drivers" in self.hooks and "choose_driver" in self.hooks:
+        if cfg.face_check and "calibrate" in self.hooks:
             from drifts.startup import StartupFlow
-            self.startup = StartupFlow(self.hooks["drivers"], self.hooks["choose_driver"], self.speaker,
-                                       listener=self.hooks.get("listener"), frame=self.hooks.get("frame"),
-                                       calibrate=self.hooks.get("calibrate"), timeout_s=cfg.select_timeout_s,
-                                       voice=cfg.voice, face_check=cfg.face_check)
+            self.startup = StartupFlow(self.speaker, frame=self.hooks.get("frame"),
+                                       calibrate=self.hooks.get("calibrate"), voice=cfg.voice,
+                                       face_check=cfg.face_check)
         self.board.set_backlight(self.brightness)
         self.board.on_button(lambda: self.button.press(time.monotonic()),
                              lambda: self.button.release(time.monotonic()))
@@ -1392,7 +1343,7 @@ class WhisplayUI:
         ctx = self.context(now)
         if view == "welcome":                      # the three squares fill in over the start-up
             ctx["boot_step"] = min(2, int((now - self.t0) / (BOOT_S / 3)))
-        if view in ("select", "face"):
+        if view == "face":
             ctx.update(self.startup.context())
         anim = int(now * 8) if view == "awake" else 0
         key = (view, banner, anim, repr({k: v for k, v in st.__dict__.items() if k != "t"}),
@@ -1408,8 +1359,8 @@ class WhisplayUI:
             self.board.show(self._frame)
         return self._frame
 
-    # Views that must follow every change: the camera face check, Select Driver, the awake check
-    LIVE_VIEWS = ("face", "select", "awake")
+    # Views that must follow every change: the camera face check, the awake check
+    LIVE_VIEWS = ("face", "awake")
 
     def _throttled(self, key, view: str, now: float) -> bool:
         """True when this redraw should wait: only numbers changed on the same view and banner,
@@ -1504,10 +1455,6 @@ def gallery(out_dir: Path) -> Path:
         ("09_awake_check", demo_state(30), "awake", {"awake": {"left": 7.0, "window": 10.0}}),
         ("10_awake_confirmed", demo_state(30), "awake", {"awake": {"confirmed": True}}),
         ("11_shutting_down", demo_state(92), "shutdown", {}),
-        ("12_select_driver", demo_state(92), "select",
-         {"select": {"names": ["Kendra", "Trevor", "Guest"], "highlight": 0, "chosen": None, "status": "Listening..."}}),
-        ("13_driver_heard", demo_state(92), "select",
-         {"select": {"names": ["Kendra", "Trevor", "Guest"], "highlight": 0, "chosen": "Kendra", "status": "Hi, Kendra!"}}),
         ("14_face_check", demo_state(92), "face", {"face": {"img": _sample_face(), "ok": False, "hint": "Move left"}}),
         ("15_face_calibrating", demo_state(92), "face",
          {"face": {"img": _sample_face(), "calibrating": True, "progress": 0.55}}),

@@ -36,16 +36,14 @@ Training Capture is the one feature that saves pictures. It only saves when its
 buttons are pressed, and the privacy panel counts every saved photo ("Video or
 photos saved").
 
-## Choosing the driver by voice
+## Your name and the start-up face check
 
-At start-up the LCD asks "Who's driving? Say your name." The speech recogniser
-(Vosk) runs on the Pi, offline, and only listens for the driver names and
-"guest". **What it hears is not saved.** The only recording kept is the one you
-choose to make in Settings → Driver Profile, so DRIFTS can greet you in your own
-voice; the privacy page lists it and Driver Profile deletes it.
+The LCD no longer asks who is driving, and the Pi records no voice. Your name for
+the greeting ("Morning, Kendra.") is typed into the phone app (Profile → Profile
+Name) and stays in that phone's browser storage.
 
-During the face check that follows, the camera picture shows **on the LCD only**,
-to help you sit in the frame, and is not saved or sent.
+During the start-up face check, the camera picture shows **on the LCD only**, to
+help you sit in the frame, and is not saved or sent.
 
 ## The live preview
 

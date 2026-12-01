@@ -42,3 +42,13 @@ body.pi-mode #vision-canvas { display: none; }
   font-weight: 600; color: var(--ios-subtext); cursor: pointer; }
 .rig-seg button.on { background: var(--ios-blue); color: #fff; }
 .rig-note { font-size: 11px; color: var(--ios-subtext); margin-top: 6px; }
+
+/* Welcome greeting on Home: "Morning, Kendra." (Profile -> Profile Name) */
+.home-greeting { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 4px 4px 2px; }
+.home-greeting-text { font-size: 26px; font-weight: 800; letter-spacing: -0.4px; color: var(--ios-text); }
+.home-greeting-set { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--ios-blue); cursor: pointer; }
+.profile-name-input { width: 46%; max-width: 180px; padding: 8px 10px; border: 1px solid rgba(60, 60, 67, 0.2);
+  border-radius: 10px; font: inherit; font-size: 15px; text-align: right; color: var(--ios-text);
+  background: var(--ios-card, #fff); }
+.profile-name-input:focus { outline: 2px solid var(--ios-blue); outline-offset: 1px; }

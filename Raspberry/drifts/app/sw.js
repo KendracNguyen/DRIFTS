@@ -4,7 +4,7 @@
 // downloads the newest files in the background. Visitors see your changes the
 // NEXT time they open the app. Bump CACHE_VERSION when you add, rename or remove
 // files, so old copies get cleaned out.
-const CACHE_VERSION = 'drifts-v8';
+const CACHE_VERSION = 'drifts-v9';
 const APP_CACHE = `${CACHE_VERSION}-app`;
 const CDN_CACHE = `${CACHE_VERSION}-cdn`;
 
@@ -51,6 +51,7 @@ const APP_FILES = [
   'js/garage-backup.js',
   'js/pi.js',
   'js/safety-notice.js',
+  'js/profile-name.js',
   'js/main.js',
   'js/pwa.js',
   'icons/icon-192.png',
