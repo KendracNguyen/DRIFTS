@@ -85,6 +85,42 @@ power is applied.
 
 ---
 
+## 2a. Vibration motors: DRV8871 driver boards (rev 9)
+
+Replaces the single-MOSFET branch in §2 for stronger 12 V vibration motors.
+Board: HiLetgo DRV8871 breakout (6.5–45 V motor supply, 3.6 A peak, about
+2 A continuous). Two boards can share one signal.
+
+```
+   ESP32-C6                     DRV8871 board (×1 or ×2)
+   GPIO 10 ──[R1 100 Ω]──┬────► IN1
+                         │      IN2 ◄──── GND
+                [R2 10 kΩ]      GND ◄──── ESP32 GND
+                         │      VM  / POWER + ◄── 12 V (car socket, fused)
+                        GND     POWER −       ──► GND (same ground as the ESP32)
+                                OUT1 ─┐
+                                      ├── 12 V vibration motor(s)
+                                OUT2 ─┘
+```
+
+| DRV8871 pin | Connect to | Note |
+| --- | --- | --- |
+| IN1 | ESP32 GPIO 10 | 3.3 V logic is enough; PWM up to 200 kHz (firmware uses 20 kHz) |
+| IN2 | GND | IN1 PWM + IN2 low = forward drive; both low = sleep (motors off at boot) |
+| GND (logic) | ESP32 GND | |
+| VM / POWER + | 12 V | **Minimum 6.5 V: does not run from 5 V** |
+| POWER − | GND | Must share ground with the ESP32 |
+| OUT1 / OUT2 | Motor leads | Polarity only sets spin direction; either way vibrates |
+
+- **Motors must be rated for the supply** (12 V motors on 12 V). The old
+  3 V coin motors will burn out here.
+- The DRV8871 has internal flyback, over-current and thermal protection: D1 and
+  Q1 from §2 are not needed on this branch. Keep C1 (100–470 µF) across VM.
+- **Firmware: no change.** `TEST:10000:0` runs the motors for 10 s with the
+  buzzer off.
+
+---
+
 ## 3. Piezo buzzer — differential drive
 
 ```

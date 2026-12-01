@@ -34,3 +34,4 @@ W4,USB-C power splitter,1,USB-C female in; USB-C + micro-USB male out; charge on
 W5,USB power pigtail,1,USB-A plug to 2 bare wires (red +5 V / black GND); 22-24 AWG,USB to 2-pin bare wire power cable,5,needed,Charger port 2 to the IR board
 S1,Inline switch (optional),1,rocker or slide; 2 A at 5 V,inline rocker switch,3,optional,On the IR board red wire
 HS2,IR board heatsink,1,14x14x3 mm stick-on aluminium or copper,heatsink with thermal tape,3,needed,On the back of the IR LED
+U5,DRV8871 motor driver board,2,6.5-45V 3.6A peak H-bridge breakout,HiLetgo DRV8871 (Amazon B08264FXJZ),2,have,Rev 9 motor branch; IN1 = GPIO 10; IN2 = GND; see schematic.md 2a

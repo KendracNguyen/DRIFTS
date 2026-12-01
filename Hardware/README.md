@@ -43,6 +43,47 @@ SN65HVD230 transceiver, the J1962 pigtail and all bus-tapping risk.
 | 3V3 | Power | MPU-6050, motor modules | VCC | 3.3 V only |
 | GND | Power | All | Common | See grounding, §5.4 |
 
+### Pin connections at a glance (rev 9)
+
+**Pi Zero 2 W ↔ ESP32-C6 (UART, 3 wires)**
+
+| Pi Zero 2 W | | ESP32-C6 |
+| --- | --- | --- |
+| Pin 8 · GPIO 14 · TX | → R11 1 kΩ → | GPIO 20 · RX |
+| Pin 10 · GPIO 15 · RX | ← R10 1 kΩ ← | GPIO 19 · TX |
+| Pin 6 · GND | ↔ | GND |
+
+**ESP32-C6 outputs**
+
+| GPIO | Goes to | Notes |
+| --- | --- | --- |
+| 10 | DRV8871 motor driver **IN1** (one or two boards in parallel) | R1 100 Ω in series, R2 10 kΩ to GND; IN2 tied to GND; 20 kHz PWM |
+| 11 | Piezo leg A | R6 100 Ω |
+| 18 | Piezo leg B | R7 100 Ω; inverted copy of GPIO 11 |
+| 21 / 22 | MPU-6050 SDA / SCL | only if the IMU is fitted |
+
+**Pi Zero 2 W (Whisplay HAT on the 40-pin header)**
+
+| Physical pin | GPIO | Use |
+| --- | --- | --- |
+| 19 / 23 / 24 | 10 / 11 / 8 | LCD SPI MOSI / SCLK / CE0 |
+| 13 / 7 / 15 | 27 / 4 / 22 | LCD D/C · reset · backlight |
+| 22 / 18 / 16 | 25 / 24 / 23 | RGB LED red / green / blue |
+| 11 | 17 | Button |
+| 12 / 35 / 38 / 40 | 18 / 19 / 20 / 21 | I2S audio: BCLK · LRCLK · mic in · speaker out |
+| 3 / 5 | 2 / 3 | I2C to the audio codec |
+| CSI ribbon | — | Camera Module 3 NoIR |
+
+**Power**
+
+| From | To |
+| --- | --- |
+| 12 V car socket → pigtail splitter, 5 V | Pi pin 2 or 4, and ESP32 5V pin |
+| 12 V car socket (motor branch) | DRV8871 VM / POWER + (needs 6.5–45 V) |
+| All grounds | One common ground: Pi pin 6, ESP32 GND, DRV8871 GND and POWER − |
+
+Motor driver details: [`schematic.md` §2a](schematic.md#2a-vibration-motors-drv8871-driver-boards-rev-9).
+
 Full pin-by-pin wiring, and the Pi Zero's Whisplay HAT (driver screen, RGB LED, voice, button): [`pinout.md`](pinout.md).
 
 ### Reserved — do not assign
