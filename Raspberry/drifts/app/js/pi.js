@@ -1,0 +1,124 @@
+// Pi mode: when this app is served by the DRIFTS Pi (drifts.live, at /app/), use the Pi's
+// camera instead of the phone's, and show the raw face data the Pi measures next to the
+// raw driving data from the Logitech G29 wheel (read in this browser by js/wheel.js).
+// Away from the Pi (e.g. GitHub Pages) nothing changes: the phone camera + MediaPipe run as before.
+
+const PI = { on: false, st: null, img: null, timer: null, fails: 0 };
+const PI_STATUS = '/status.json', PI_STREAM = '/stream.mjpg';
+
+async function piDetect() {
+  try {
+    const r = await fetch(PI_STATUS, { cache: 'no-store' });
+    if (!r.ok) return false;
+    const j = await r.json();
+    return j && typeof j === 'object' && 'esp' in j && 'eye' in j;
+  } catch (e) { return false; }
+}
+
+async function initPiMode() {
+  if (!(await piDetect())) { piRenderRaw(); return; }
+  PI.on = true;
+  // Camera: an <img> of the Pi's MJPEG stream replaces the phone camera canvas.
+  const vp = document.querySelector('.vision-viewport');
+  PI.img = document.createElement('img');
+  PI.img.id = 'pi-stream';
+  PI.img.alt = 'DRIFTS camera (Raspberry Pi)';
+  vp.insertBefore(PI.img, vp.firstChild);
+  document.body.classList.add('pi-mode');
+  const cam = document.getElementById('dev-cam-status');
+  if (cam) cam.textContent = 'Raspberry Pi camera • 478 face points';
+  logEvent('[PI] Connected to the DRIFTS module: camera and face data come from the Raspberry Pi.');
+  piPoll();
+}
+
+// The phone-camera functions in js/vision.js, swapped for the Pi stream in Pi mode.
+const _phoneStart = startRealWebcam, _phoneStop = stopRealWebcam;
+startRealWebcam = async function () {
+  if (!PI.on) return _phoneStart();
+  PI.img.src = PI_STREAM + '?t=' + Date.now();      // the Pi only encodes frames while this is open
+  appState.webcamRunning = true;
+  document.getElementById('dev-cam-status').textContent = 'Raspberry Pi camera live';
+};
+stopRealWebcam = function () {
+  if (!PI.on) return _phoneStop();
+  if (PI.img) PI.img.removeAttribute('src');          // closes the stream
+  appState.webcamRunning = false;
+  appState.faceDetected = false;
+};
+
+async function piPoll() {
+  try {
+    const r = await fetch(PI_STATUS, { cache: 'no-store' });
+    PI.st = await r.json();
+    PI.fails = 0;
+    piApply(PI.st);
+  } catch (e) {
+    if (++PI.fails === 3) logEvent('[PI] Lost the DRIFTS module. Retrying…', 'warn');
+  }
+  PI.timer = setTimeout(piPoll, 250);
+}
+
+// Feed the Pi's measurements into the same fields the phone camera used, so the
+// 7 s verification timer, PERCLOS and alarms in js/fusion.js work unchanged.
+function piApply(st) {
+  const f = st.face || {};
+  if (appState.visionActive) {
+    appState.faceDetected = !!f.found;
+    if (f.found) {
+      if (typeof f.ear === 'number') appState.ear = f.ear;
+      const pose = st.pose || {};
+      const yaw = pose.calibrated && typeof pose.yaw === 'number' ? pose.yaw : f.yaw;
+      const pitch = pose.calibrated && typeof pose.pitch === 'number' ? pose.pitch : f.pitch;
+      if (typeof yaw === 'number') appState.yaw = yaw;
+      if (typeof pitch === 'number') appState.pitch = pitch;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- raw data card
+const fmt = (v, d = 0, u = '') => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) + u : '--');
+function setRaw(id, text, warn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('raw-warn', !!warn);
+}
+
+function piRenderRaw() {
+  const st = PI.st || {}, f = st.face || {}, esp = st.esp || {};
+  const src = document.getElementById('raw-face-src');
+  if (src) src.textContent = PI.on ? `Raspberry Pi camera • ${fmt((st.eye || {}).fps, 1)} fps` : 'Pi not connected';
+  setRaw('raw-ear', fmt(f.ear, 2), f.ear != null && f.ear < 0.21);
+  setRaw('raw-mar', fmt(f.mar, 2), !!f.yawning);
+  setRaw('raw-yaw', fmt(f.yaw, 0, '°'), Math.abs(f.yaw || 0) > 28);
+  setRaw('raw-pitch', fmt(f.pitch, 0, '°'), Math.abs(f.pitch || 0) > 25);
+  setRaw('raw-roll', fmt(f.roll, 0, '°'));
+  setRaw('raw-gaze', f.gaze_x == null ? '--' : (f.gaze_off ? 'Off road' : 'On road'), !!f.gaze_off);
+  setRaw('raw-blink', fmt(f.blink_rate, 0, '/min'));
+  setRaw('raw-perclos', typeof f.perclos === 'number' ? fmt(f.perclos * 100, 0, '%') : '--', (f.perclos || 0) > 0.15);
+  setRaw('raw-eyes', f.found ? (f.eye_state || '--') : 'No face', f.eye_state === 'closed');
+  setRaw('raw-yawns', fmt(f.yawns, 0));
+  setRaw('raw-nods', fmt(f.nods, 0));
+  setRaw('raw-facescore', fmt(f.face_score, 0), (f.face_score || 100) < 50);
+
+  const wheelOn = appState.wheelBound;
+  const wsrc = document.getElementById('raw-wheel-src');
+  if (wsrc) wsrc.textContent = wheelOn ? 'Logitech G29 • live' : 'Wheel not linked';
+  document.getElementById('raw-wheel-link')?.toggleAttribute('hidden', wheelOn);
+  setRaw('raw-steer', wheelOn ? fmt(appState.steerDeg, 0, '°') : '--');
+  setRaw('raw-rate', wheelOn ? fmt(appState.steerRate, 0, '°/s') : '--', wheelOn && appState.steerRate > WHEEL_CONFIG.swerveRateDegPerSec);
+  setRaw('raw-throttle', wheelOn ? fmt(appState.throttle * 100, 0, '%') : '--');
+  setRaw('raw-brake', wheelOn ? fmt(appState.brake * 100, 0, '%') : '--', wheelOn && appState.brake >= WHEEL_CONFIG.hardBrakeLevel);
+  setRaw('raw-reversals', wheelOn ? fmt(appState.steerReversalsPerMin, 0, '/min') : '--', wheelOn && appState.steerReversalsPerMin > WHEEL_CONFIG.erraticReversalsPerMin);
+  setRaw('raw-still', wheelOn ? fmt(appState.steerStillSeconds, 1, ' s') : '--', wheelOn && appState.steerStillSeconds >= WHEEL_CONFIG.stillSeconds);
+
+  const car = document.getElementById('raw-car');
+  if (car) car.hidden = !PI.on;
+  const linked = esp.link && esp.link !== 'disconnected';
+  setRaw('raw-score', linked ? fmt(esp.score, 0) : '--', linked && esp.score < 50);
+  setRaw('raw-level', linked ? (esp.lvl || '--') : 'Not linked');
+  setRaw('raw-speed', linked ? fmt(esp.spd, 0, ' km/h') : '--');
+  setRaw('raw-rpm', linked ? fmt(esp.rpm, 0) : '--');
+}
+setInterval(piRenderRaw, 200);
+initPiMode();
