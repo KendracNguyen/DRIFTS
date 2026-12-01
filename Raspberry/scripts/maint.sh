@@ -28,7 +28,11 @@ case "${1:-status}" in
     echo "Running in the foreground (Ctrl+C to stop). Run 'maint.sh off' when done."
     cd "$REPO"
     shift || true
-    exec .venv/bin/python -m drifts --debug "$@"
+    # The same program and options as at boot (/etc/default/drifts), plus any given here
+    DRIFTS_ARGS="--esp auto --http-port 8080"
+    [ -f /etc/default/drifts ] && . /etc/default/drifts
+    # shellcheck disable=SC2086
+    exec .venv/bin/python -m drifts.live $DRIFTS_ARGS "$@"
     ;;
   status)
     if [ -e "$FLAG" ]; then echo "Maintenance mode: ON"; else echo "Maintenance mode: OFF"; fi

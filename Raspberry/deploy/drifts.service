@@ -1,7 +1,12 @@
 # systemd unit for DRIFTS. install.sh fills in @USER@ and @REPO@.
+#
+# Starts the live system at every boot: camera + face scoring, the ESP32 link,
+# the phone app (http://<pi>:8080/app/) and the Whisplay LCD when installed.
+# Options live in /etc/default/drifts (DRIFTS_ARGS, written by install.sh);
+# edit that file and run `sudo systemctl restart drifts` to change them.
 [Unit]
-Description=DRIFTS fatigue detection
-After=bluetooth.target
+Description=DRIFTS fatigue detection (live)
+After=bluetooth.target network.target
 Wants=bluetooth.target
 # Maintenance mode: if this file exists, the app does NOT start at boot.
 # Create it with `scripts/maint.sh on`, or by putting an empty file named
@@ -13,7 +18,10 @@ StartLimitIntervalSec=0
 [Service]
 User=@USER@
 WorkingDirectory=@REPO@
-ExecStart=@REPO@/.venv/bin/python -m drifts
+# Used when /etc/default/drifts is missing
+Environment="DRIFTS_ARGS=--esp auto --http-port 8080"
+EnvironmentFile=-/etc/default/drifts
+ExecStart=@REPO@/.venv/bin/python -m drifts.live $DRIFTS_ARGS
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1

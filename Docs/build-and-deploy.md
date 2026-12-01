@@ -153,6 +153,32 @@ That script does all of: apt packages (`python3-picamera2`, `python3-opencv`,
 installs `requirements.txt`, then templates and enables
 `deploy/drifts.service`.
 
+Options, for example `LINK=auto WHISPLAY=1 MESH=1 bash deploy/install.sh`:
+
+| Option | Default | What it sets up |
+| --- | --- | --- |
+| `LINK` | `auto` | `auto`: the wire, with Bluetooth as the fallback; `uart`: the wire only (Bluetooth off); `ble`: Bluetooth only |
+| `WHISPLAY=1` | off | The LCD HAT driver, and `--whisplay` at boot |
+| `MESH=1` / `PI5=1` | off | The face landmarker, and `--face mesh` at boot |
+
+### What starts at boot
+
+`drifts.service` runs **`python -m drifts.live`**, the same program as the
+dashboard, with the options in **`/etc/default/drifts`**, for example:
+
+```bash
+DRIFTS_ARGS="--esp auto --http-port 8080 --face mesh --whisplay"
+```
+
+The installer writes that file. Re-running it with no options keeps your edits;
+running it with options rewrites it. After an edit: `sudo systemctl restart drifts`.
+After power on:
+
+1. **ESP32** (about 1 s): runs on power, in Car mode; Bluetooth up, OBD-II dongle search.
+2. **Pi** (once booted): the service starts. The LCD shows the welcome, then the
+   face check and "Look at the road", then the score.
+3. **Phone**: `http://drifts.local:8080/app/` (the Pi's hostname).
+
 The `--system-site-packages` flag is load-bearing: `picamera2`, `opencv` and
 `numpy` come from apt, not pip, and a plain venv cannot see them.
 
@@ -202,17 +228,17 @@ ESP32 GPIO 19 → 1 kΩ → Pi pin 10, Pi pin 8 → 1 kΩ → ESP32 GPIO 20, and
 Wiring and why: [`../Hardware/schematic.md` §5b](../Hardware/schematic.md).
 
 1. Flash **v21**. The console prints `[UART] Pi link on GPIO 19 (TX) / 20 (RX)`.
-2. On the Pi: `cd ~/drifts/Raspberry && bash deploy/install.sh`, then reboot. It
-   turns on the UART, turns off the Pi's Bluetooth and the serial console, and
-   leaves `[link] kind = "uart"` in `config.toml`.
-3. Start the car program (`sudo systemctl restart drifts`). The Pi logs
-   `[UART] ESP32 heard on /dev/serial0`; the ESP32 console prints
-   `[UART] Pi heard on the wired link`, and `STATUS` shows `wire=1`.
-4. Unplug the wire: within 5 s the Pi logs "ESP32 silent", the Whisplay LED
-   blinks red, and the voice says the ESP32 link was lost.
+2. On the Pi: `cd ~/drifts/Raspberry && bash deploy/install.sh`, then reboot. The
+   default (`LINK=auto`) turns on the UART and the serial console off, and keeps
+   Bluetooth on for the fallback (`--esp auto` at boot).
+3. The service starts at boot (`sudo systemctl restart drifts` after a change).
+   The ESP32 console prints `[UART] Pi heard on the wired link`, and `STATUS`
+   shows `wire=1`. On the phone app, `/status.json` shows `"via": "wire"`.
+4. Unplug the wire: after 3 s of silence the Pi connects over Bluetooth and
+   switches to it (`"via": "ble"`); plug it back in and it returns to the wire.
 
-To use Bluetooth instead (no wires on the bench): `python -m drifts --link ble`,
-or `LINK=ble bash deploy/install.sh` to set it up that way.
+`LINK=uart` keeps the older setup: the wire only, with the Pi's Bluetooth off so
+the wire gets the full UART (ttyAMA0). `LINK=ble`: Bluetooth only.
 
 ### Buzzer alerts and Bluetooth ping
 
