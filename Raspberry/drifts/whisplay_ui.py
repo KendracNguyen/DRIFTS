@@ -589,7 +589,7 @@ def _score_rows(st: UiState) -> list:
                 ("speaker", "Audio + vibration")]
     if st.partial:
         first = ("gauge", f"Driving score: {_fmt(st.driving)}")
-        return [first, ("eye", "No eye data: driving only")]
+        return [first, ("eye", "No face data: driving only")]
     if band == CAUTION:
         if st.vision and st.face_found:
             return [("eye", f"Blinks: {_fmt(st.blink_rate)}/min"), ("person", f"Yaw: {_fmt(st.yaw, '{:+.0f}')}°")]
