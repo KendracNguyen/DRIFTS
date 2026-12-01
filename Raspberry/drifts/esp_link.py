@@ -314,6 +314,7 @@ class UartLink(_Base):
         self.port_name, self.baud, self.heartbeat_s = port or "/dev/serial0", baud, heartbeat_s
         self._ser = None
         self._wlock = threading.Lock()
+        self.last_rx = 0.0                    # time of the last STATUS / HELLO from the ESP32
 
     def start(self) -> None:
         threading.Thread(target=self._run, name="esp-uart", daemon=True).start()
@@ -335,8 +336,10 @@ class UartLink(_Base):
 
     def handle_line(self, line: str) -> None:
         if line.startswith("STATUS "):
+            self.last_rx = time.time()
             self._merge(parse_phone_json(line[7:]))
         elif line.startswith("HELLO "):
+            self.last_rx = time.time()
             self._merge({"fw": line[6:].strip()})
         elif line not in ("WAKE", "IDLE"):
             self.log_lines.append(line)
@@ -370,6 +373,97 @@ class UartLink(_Base):
                 self._write("PING")
 
 
+class FallbackLink:
+    """--esp auto: the wire (UART) first, Bluetooth when the wire goes quiet.
+
+    The ESP32 (firmware v21+) takes Pi messages from the wire and BLE alike and sends
+    its STATUS on both, so either path carries EYE, rig mode (RIG:<n>) and alerts.
+    - Wire silent for WIRE_SILENT_S (unplugged, loose jumper, bad port): start BLE and
+      send over it as soon as it connects.
+    - Wire back: send over the wire again. BLE stays connected as a warm standby.
+    Only the active path carries messages, so the ESP32 never gets one twice.
+    """
+
+    WIRE_SILENT_S = 3.0
+
+    def __init__(self, wire, ble, clock=time.time):
+        self.wire, self.ble, self._clock = wire, ble, clock
+        self.active = "wire"
+        self.ble_started = False
+        self.switches = 0
+        self._stop = threading.Event()
+        self.log_lines = wire.log_lines           # the ESP32's console lines arrive on the wire
+
+    # -- the link interface live.py uses --
+    def start(self) -> None:
+        self.wire.start()
+        threading.Thread(target=self._watch, name="esp-fallback", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.wire.stop()
+        self.ble.stop()
+
+    @property
+    def eyes_sent(self) -> int:
+        return self.wire.eyes_sent + self.ble.eyes_sent
+
+    def _path(self):
+        return self.ble if self.active == "ble" else self.wire
+
+    def send_eye(self, score: int) -> None:
+        self._path().send_eye(score)
+
+    def send_command(self, text: str) -> None:
+        self._path().send_command(text)
+
+    def snapshot(self) -> dict:
+        snap = self._path().snapshot()
+        wire_text = self.wire.snapshot().get("link", "")
+        if self.active == "ble":
+            snap["link"] = f"{snap.get('link', 'BLE')} (fallback: wire silent)"
+        snap["via"] = self.active
+        snap["wire"] = "ok" if self._wire_ok(self._clock()) else (wire_text or "silent")
+        snap["ble"] = self.ble.snapshot().get("link", "") if self.ble_started else "standby"
+        return snap
+
+    # -- switching --
+    def _wire_ok(self, now: float) -> bool:
+        return self.wire.last_rx > 0 and now - self.wire.last_rx <= self.WIRE_SILENT_S
+
+    def _ble_ok(self) -> bool:
+        return str(self.ble.snapshot().get("link", "")).startswith("BLE ")
+
+    def tick(self, now: Optional[float] = None) -> str:
+        """Check both paths and pick one; returns the active path ("wire" or "ble")."""
+        now = self._clock() if now is None else now
+        if self._wire_ok(now):
+            if self.active != "wire":
+                self.active, self.switches = "wire", self.switches + 1
+                log.info("ESP32: wire is back, using the wire (BLE stays as standby)")
+            return self.active
+        if not self.ble_started and now - self._wire_since >= self.WIRE_SILENT_S:
+            self.ble_started = True
+            log.warning("ESP32: wire silent for %.0f s, starting Bluetooth fallback", self.WIRE_SILENT_S)
+            self.ble.start()
+        if self.ble_started and self._ble_ok() and self.active != "ble":
+            self.active, self.switches = "ble", self.switches + 1
+            log.warning("ESP32: using Bluetooth (fallback)")
+        return self.active
+
+    @property
+    def _wire_since(self) -> float:
+        """When the wire was last heard (or when we started, if never)."""
+        return self.wire.last_rx or self._started
+
+    def _watch(self) -> None:
+        self._started = self._clock()
+        while not self._stop.wait(0.5):
+            self.tick()
+
+    _started = 0.0
+
+
 def make_link(kind: str, port: str = "", ble_name: str = "DRIFTS-ESP32", ble_address: str = "",
               listen_only: bool = False):
     if kind == "serial":
@@ -378,6 +472,9 @@ def make_link(kind: str, port: str = "", ble_name: str = "DRIFTS-ESP32", ble_add
         return UartLink(port if port.startswith("/dev/serial") or port.startswith("/dev/tty") else "/dev/serial0")
     if kind == "ble":
         return BleLink(ble_name, ble_address, listen_only=listen_only)
+    if kind == "auto":                 # the wire, with Bluetooth as the fallback
+        wire = UartLink(port if port.startswith("/dev/serial") or port.startswith("/dev/tty") else "/dev/serial0")
+        return FallbackLink(wire, BleLink(ble_name, ble_address))
     if kind == "sim":
         return SimLink()
-    raise ValueError(f"unknown ESP32 link '{kind}' (serial, uart, ble, sim)")
+    raise ValueError(f"unknown ESP32 link '{kind}' (serial, uart, ble, auto, sim)")

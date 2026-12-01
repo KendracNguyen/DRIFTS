@@ -159,7 +159,7 @@ Then on the Pi (`ssh drifts@drifts.local`):
 ```bash
 sudo systemctl stop drifts          # frees the camera and the ESP32 link
 cd ~/drifts/Raspberry
-.venv/bin/python -m drifts.live --esp uart               # Pi camera + ESP32 (wired; --esp ble over Bluetooth)
+.venv/bin/python -m drifts.live --esp auto               # Pi camera + ESP32 (wired; Bluetooth if the wire fails)
 .venv/bin/python -m drifts.live --esp sim --video sim_images   # no camera, no ESP32
 ```
 
@@ -179,7 +179,7 @@ Expect ~5–8 fps on the Pi Zero 2 W; `--work-width 240` is faster.
 
 | Option | Default | |
 | --- | --- | --- |
-| `--esp serial \| ble \| sim` | `sim` | ESP32 link |
+| `--esp serial \| uart \| ble \| auto \| sim` | `sim` | ESP32 link (`auto`: the wire, with Bluetooth as the fallback) |
 | `--port COM5` | `COM5` | serial port (Linux: `/dev/ttyACM0` or `/dev/ttyUSB0`) |
 | `--camera N` | 0 | webcam index |
 | `--video PATH` | — | play a video file or image folder instead of a camera |
