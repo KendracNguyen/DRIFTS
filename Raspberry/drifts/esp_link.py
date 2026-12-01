@@ -87,6 +87,10 @@ def parse_phone_json(text: str) -> dict:
         out["steer"] = d["steer"]           # steering reversals in the last 60 s (gyro)
     if isinstance(d.get("dscore"), (int, float)):       # firmware v16+
         out["drv_score"] = float(d["dscore"])
+    if d.get("mode") in ("rig", "car"):                  # firmware v25+: RIG / CAR mode
+        out["mode"] = d["mode"]
+        rig = d.get("rig")
+        out["rig_score"] = float(rig) if isinstance(rig, (int, float)) and not isinstance(rig, bool) and rig >= 0 else None
     for k in ("obd", "lvl"):
         if isinstance(d.get(k), str):
             out[k] = d[k]

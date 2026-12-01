@@ -116,6 +116,47 @@ int main() {
         CHECK(near(s.score(), 100), "SCORE OFF ends the override");
     }
 
+    // ---------------- rig mode (G29) vs car mode ----------------
+    {
+        AlertScore car;
+        car.setEye(100, 1000);
+        car.setRigDriving(10, 1000);                  // RIG:10 while in CAR mode
+        car.update(calm, 1000);
+        CHECK(!car.rigMode() && !car.rigFresh(), "CAR mode is the default");
+        CHECK(near(car.score(), 100) && car.level() == AlertLevel::Ok, "CAR mode ignores the rig score");
+
+        AlertScore r;
+        r.setRigMode(true);
+        r.setEye(100, 1000);
+        r.update(calm, 1000);
+        CHECK(r.rigMode() && !r.rigFresh(), "RIG mode with no RIG:<n> yet");
+        CHECK(near(r.score(), 100), "RIG mode without a rig sample = normal score");
+
+        r.setRigDriving(60, 1500); r.update(calm, 2000);
+        CHECK(r.rigFresh() && near(r.score(), 60) && r.level() == AlertLevel::Caution,
+              "rig score 60 alone -> Caution (Level 2)");
+        r.setRigDriving(30, 2500); r.update(calm, 3000);
+        CHECK(near(r.score(), 30) && r.level() == AlertLevel::Low, "rig score 30 alone -> Low (Level 3)");
+
+        r.setEye(20, 3500); r.setRigDriving(90, 3500); r.update(calm, 4000);
+        CHECK(near(r.score(), 0.7f * 20 + 0.3f * 100), "lower of normal and rig: face can still win (44)");
+
+        r.setEye(100, 5000); r.setRigDriving(100, 5000); r.update(calm, 5000);
+        CHECK(near(r.score(), 100) && r.level() == AlertLevel::Ok, "smooth driving recovers to Ok");
+
+        r.setRigDriving(20, 6000); r.update(calm, 6000 + 3001);
+        CHECK(!r.rigFresh() && near(r.score(), 100), "rig sample older than 3 s is ignored");
+
+        r.setRigDriving(20, 10000); r.setRigMode(false); r.update(calm, 10000);
+        CHECK(!r.rigFresh() && near(r.score(), 100), "RIG OFF drops the rig score at once");
+
+        r.setRigMode(true); r.update(calm, 10500);
+        CHECK(!r.rigFresh(), "RIG ON again needs a new RIG:<n>");
+
+        r.setRigDriving(10, 11000); r.force(80, 11000, 30000); r.update(calm, 11000);
+        CHECK(near(r.score(), 80), "bench SCORE override still wins in RIG mode");
+    }
+
     // ---------------- message parsers ----------------
     {
         int e = -1;
@@ -129,6 +170,10 @@ int main() {
               near(d.throttlePct, 30, 0.01f) && near(d.brakePct, 0, 0.01f), "DRV sample parses");
         CHECK(!parseDrv("DRV:1:150:0", &d), "DRV throttle over 100 % rejected");
         CHECK(!parseDrv("DRV:1:2", &d) && !parseDrv("DRV:a:1:1", &d), "malformed DRV rejected");
+        int rg = -1;
+        CHECK(parseRig("RIG:42", &rg) && rg == 42 && parseRig("rig:0", &rg) && rg == 0, "RIG:<n> parses");
+        CHECK(!parseRig("RIG:101", &rg) && !parseRig("RIG:", &rg) && !parseRig("RIG ON", &rg) &&
+              !parseRig("RIG:-1", &rg) && !parseRig("RIG:5x", &rg), "bad RIG values rejected");
         CHECK(sizeof("DRV:-450.0:100.0:100.0") <= 24, "worst-case DRV fits the 24-byte BLE result buffer");
     }
 

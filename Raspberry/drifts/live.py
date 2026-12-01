@@ -51,6 +51,9 @@ log = logging.getLogger("drifts.live")
 
 LABELS = {"open": "Open", "closed": "Closed", "drowsy": "Drowsy/Microsleep"}
 TESTS = {"buzzer": "TEST:0:2000", "vibration": "TEST:2000:0"}   # phone Settings: 2 s each
+# Rig mode: driving events the app detects on the Logitech G29 (js/wheel.js), relayed as EVT:<type>.
+RIG_EVENTS = ("SWERVE", "JERK", "BRAKE", "WEAVE")
+RIG_REASSERT_S = 5.0        # resend RIG ON this often, so an ESP32 that restarted rejoins rig mode
 
 
 class VideoSource:
@@ -156,6 +159,13 @@ class Pipeline:
         self.viewers = 0                          # phones watching the visitor stream now
         self.frames_analysed = 0
         self.sent_log: collections.deque = collections.deque(maxlen=12)   # (t, message) to the ESP32
+        # Rig mode (symposium driving rig): CAR mode by default. In RIG mode the app sends the
+        # G29 driving score and the Pi relays it to the ESP32 as RIG:<n> (see set_rig_mode).
+        self.rig_mode = False
+        self.rig_score: Optional[int] = None
+        self.rig_at = 0.0
+        self.rig_on_sent = 0.0
+        self.rig_events: collections.deque = collections.deque(maxlen=8)    # (t, type)
         self.perf = PerfMonitor()
         # Extension points (Tokyo uses them): per-frame callbacks f(pipe, now),
         # extra status fields, and fields overlaid on the ESP32 snapshot (e.g.
@@ -636,6 +646,39 @@ class Pipeline:
             "fps": self.eye.get("fps"), "time": time.time(),
         }
 
+    def _send_esp(self, cmd: str) -> None:
+        self.link.send_command(cmd)
+        self.sent_log.append((round(time.time(), 1), cmd))
+
+    def set_rig_mode(self, on: bool) -> None:
+        """RIG ON / RIG OFF to the ESP32. CAR mode (off) is the default."""
+        self.rig_mode = bool(on)
+        if not on:
+            self.rig_score = None
+        self._send_esp("RIG ON" if on else "RIG OFF")
+        self.rig_on_sent = time.time()
+
+    def rig_drive(self, score: Optional[int], evt: Optional[str]) -> bool:
+        """A driving score (0-100, 100 = smooth) and/or event from the G29 rig. Relayed only in RIG mode."""
+        if not self.rig_mode:
+            return False
+        now = time.time()
+        if now - self.rig_on_sent >= RIG_REASSERT_S:
+            self.link.send_command("RIG ON")
+            self.rig_on_sent = now
+        if score is not None:
+            self.rig_score, self.rig_at = score, now
+            self.link.send_command(f"RIG:{score}")       # once a second: kept out of sent_log
+        if evt is not None:
+            self.rig_events.append((round(now, 1), evt))
+            self._send_esp(f"EVT:{evt}")
+        return True
+
+    def rig_status(self) -> dict:
+        age = round(time.time() - self.rig_at, 1) if self.rig_score is not None else None
+        return {"mode": "rig" if self.rig_mode else "car", "score": self.rig_score, "age_s": age,
+                "events": [{"t": t, "type": e} for t, e in self.rig_events]}
+
     def _status(self) -> dict:
         with self._lock:
             eye = dict(self.eye)
@@ -648,6 +691,7 @@ class Pipeline:
                     "fps": eye["fps"], "inference_ms": getattr(self.camera, "inference_ms", None),
                     "perf": self._perf, **capability(self.backend)},
             "esp": {**self.link.snapshot(), **self.esp_override}, "log": list(self.link.log_lines)[-12:],
+            "drive_mode": self.rig_status(),
             **self.extra_status,
             "capture": {"session": self.capture.session, "counts": self.capture.counts,
                         "dir": str(self.capture.root.resolve()), "pending": len(self._burst)},
@@ -798,7 +842,11 @@ def make_handler(pipe: Pipeline):
 
         def _viewer(self) -> bool:
             """--viewers: everyone except this computer itself is a view-only visitor."""
-            return bool(getattr(pipe.args, "viewers", False)) and self.client_address[0] not in LOCAL_ADDRS
+            if not getattr(pipe.args, "viewers", False):
+                return False
+            ip = self.client_address[0]
+            presenters = getattr(pipe.args, "presenter", None) or []
+            return ip not in LOCAL_ADDRS and ip not in presenters and ip.removeprefix("::ffff:") not in presenters
 
         def _viewer_stream(self):
             """The visitors' stream: ~VIEWER_FPS, smaller and lighter, shared by all phones; capped."""
@@ -862,6 +910,20 @@ def make_handler(pipe: Pipeline):
                 cmd = TESTS[q["what"][0]]           # the ESP32's pin test: TEST:<motor ms>:<buzzer ms>
                 pipe.link.send_command(cmd)
                 pipe.sent_log.append((round(time.time(), 1), cmd))
+                self._send(200, b"ok", "text/plain")
+            elif u.path == "/rig" and q.get("on", [""])[0] in ("0", "1"):
+                pipe.set_rig_mode(q["on"][0] == "1")       # RIG mode (G29 rig) or CAR mode
+                self._send(200, json.dumps(pipe.rig_status()).encode(), "application/json")
+            elif u.path == "/drive":
+                raw, evt = q.get("score", [None])[0], q.get("evt", [None])[0]
+                score = int(raw) if raw is not None and raw.isdigit() and int(raw) <= 100 else None
+                evt = evt.upper() if evt and evt.upper() in RIG_EVENTS else None
+                if score is None and evt is None:
+                    self._send(400, b"score 0-100 and/or evt SWERVE|JERK|BRAKE|WEAVE", "text/plain")
+                    return
+                if not pipe.rig_drive(score, evt):
+                    self._send(409, b"car mode: turn on rig mode first (POST /rig?on=1)", "text/plain")
+                    return
                 self._send(200, b"ok", "text/plain")
             elif u.path == "/glasses" and hasattr(pipe.camera, "set_glasses_mode"):
                 pipe.camera.set_glasses_mode(q.get("mode", ["auto"])[0])
@@ -942,6 +1004,9 @@ def build_parser(prog: str = "python -m drifts.live") -> argparse.ArgumentParser
     p.add_argument("--viewers", action="store_true",
                    help="symposium: other devices get a view-only page (no controls) and a lighter shared stream; "
                         "only this computer can control the demo")
+    p.add_argument("--presenter", action="append", metavar="IP",
+                   help="--viewers: also let this device control the demo (e.g. the laptop running the G29 "
+                        "rig app); repeatable")
     p.add_argument("--max-viewers", type=int, default=20, help="--viewers: phones watching the video at once")
     p.add_argument("--no-video-for-viewers", action="store_true",
                    help="--viewers: visitors see the signals and scores but not the camera")
