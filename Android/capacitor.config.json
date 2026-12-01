@@ -1,0 +1,12 @@
+{
+  "appId": "com.drifts.app",
+  "appName": "DRIFTS",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

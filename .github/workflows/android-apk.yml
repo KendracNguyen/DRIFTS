@@ -1,0 +1,117 @@
+# Builds the DRIFTS phone app (Raspberry/drifts/app) as an Android APK with Capacitor.
+#
+#   Pull request          -> the APK as a workflow artifact (Checks tab -> Artifacts)
+#   Push to main          -> also a GitHub Release "android-<version>" with DRIFTS-<version>.apk
+#   Run workflow (manual) -> same as a push to main
+#
+# The APK is debug-signed: install it by tapping it on the phone ("install unknown apps").
+# Android/README.md has the details.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["Raspberry/drifts/app/**", "Android/**", ".github/workflows/android-apk.yml"]
+  pull_request:
+    paths: ["Raspberry/drifts/app/**", "Android/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write          # the release on main
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Android
+        # every step's output also goes to build.log; on failure its end is posted as an annotation
+        shell: bash -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start the log
+        run: echo "## checkout ok" > "$GITHUB_WORKSPACE/build.log"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK (preinstalled on the runner)
+        run: |
+          {
+            echo "## node $(node -v), java: $(java -version 2>&1 | head -1)"
+            echo "ANDROID_HOME=${ANDROID_HOME:-unset} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+            ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" | tail -3
+            echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          } 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+      - name: Capacitor project
+        run: |
+          {
+            echo "## npm install"; npm ci --no-audit --no-fund
+            echo "## prepare-web"; node prepare-web.mjs
+            echo "## cap add android"; npx cap add android
+            echo "## patch"; node patch-android.mjs
+            echo "## icons"; npx capacitor-assets generate --android --iconBackgroundColor '#FFFFFF'
+            echo "## cap sync"; npx cap sync android
+          } 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+      - name: Version
+        id: ver
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"${VER}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Build the APK
+        working-directory: Android/android
+        run: |
+          echo "## gradle assembleDebug" | tee -a "$GITHUB_WORKSPACE/build.log"
+          ./gradlew --no-daemon --stacktrace assembleDebug 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
+
+      - name: Name it
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist/DRIFTS-${{ steps.ver.outputs.version }}.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt && ls -l)
+
+      - name: Report the failure
+        if: failure()
+        working-directory: .
+        run: |
+          touch build.log
+          # Errors first (Gradle's "What went wrong" and npm errors), then the last lines
+          { grep -n -A12 -E "What went wrong|^npm (ERR|error)|Error:|error:" build.log | head -60; echo "-----"; tail -n 40 build.log; } > tail.txt || true
+          msg=$(sed -e 's/%/%25/g' tail.txt | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Android build failed::${msg}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drifts-android-${{ steps.ver.outputs.version }}
+          path: Android/dist/
+
+      - name: Publish the release (main only)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ steps.ver.outputs.version }}
+          name: DRIFTS Android app ${{ steps.ver.outputs.version }}
+          files: Android/dist/*
+          body: |
+            The DRIFTS phone app for Android, built from ${{ github.sha }}.
+
+            **Install:** download `DRIFTS-${{ steps.ver.outputs.version }}.apk` on the phone, tap it, and allow
+            "install unknown apps" for your browser when Android asks. Then open **DRIFTS**.
+
+            **Connect to the Pi:** phone on the same Wi-Fi as the Pi, then Profile → **DRIFTS Module Address**
+            (default `drifts.local:8080`; if that doesn't connect, use the Pi's IP, e.g. `10.0.0.42:8080`).
+
+            Debug-signed: to install a newer build, uninstall the old one first if Android refuses
+            ("app not installed"). Details: Android/README.md.

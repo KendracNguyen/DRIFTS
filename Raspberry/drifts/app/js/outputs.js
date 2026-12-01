@@ -20,14 +20,15 @@ async function testOutput(what) {
   const btn = document.getElementById('out-btn-' + what);
   if (!route) {
     outputStatus(what, 'Connect the DRIFTS module first', '#FF9500');
-    showToast('Open the app from the DRIFTS Pi (its /app/ page) to test the outputs.');
+    showToast(IS_NATIVE_APP ? `No DRIFTS module at ${piAddress()}: check Profile, DRIFTS module address.`
+                            : 'Open the app from the DRIFTS Pi (its /app/ page) to test the outputs.');
     return;
   }
   btn?.classList.add('running');
   let ok = false, why = '';
   try {
     const url = what === 'voice' ? '/voice_test' : `/test?what=${what}&ms=${OUTPUT_TEST_MS}`;
-    const r = await fetch(url, { method: 'POST' });
+    const r = await fetch(piUrl(url), { method: 'POST' });
     if (what === 'voice') { const j = await r.json().catch(() => ({})); ok = r.ok && j.ok; why = j.why || ''; }
     else ok = r.ok;
     if (r.status === 403) why = 'view only: this device cannot control the demo';

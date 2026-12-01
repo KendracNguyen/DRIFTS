@@ -1,0 +1,18 @@
+{
+  "name": "drifts-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DRIFTS phone app as an Android APK: the web app in Raspberry/drifts/app wrapped with Capacitor.",
+  "scripts": {
+    "prepare-web": "node prepare-web.mjs",
+    "sync": "npm run prepare-web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.2"
+  }
+}
