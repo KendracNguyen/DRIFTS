@@ -16,8 +16,18 @@
 //
 // If no eye data has arrived for EYE_STALE_MS the score falls back to driving
 // only and reports partial() == true, so it never looks more trustworthy than
-// it is. A future driving source (Logitech G29 via DRV: messages) plugs into
-// the same driving ratios.
+// it is.
+//
+// Two modes:
+//   CAR (default)  driving score from the car itself (OBD-II, gyro, IMU), and
+//                  the weighting above.
+//   RIG            the symposium driving rig: a Logitech G29 wheel and pedals
+//                  in a simulator. The app on the presenter's computer turns the
+//                  wheel into a driving score and the Pi relays it as RIG:<0-100>.
+//                  Alert score = the LOWER of the normal score and the rig
+//                  driving score, so erratic driving on the rig escalates the
+//                  alerts by itself (in CAR mode the face must agree). If no
+//                  RIG:<n> arrives for rigStaleMs the rig score stops counting.
 //
 // Pure C++, no Arduino dependency, so the host tests can exercise it.
 
@@ -51,6 +61,7 @@ struct AlertConfig {
     float drivePenaltyAtThreshold = 40.0f;
     float driveRatioCap = 1.5f;      // one signal can cost at most 60 points
     uint32_t eyeStaleMs = 120000;    // 2 min without eye data -> partial
+    uint32_t rigStaleMs = 3000;      // RIG mode: driving score unused after 3 s without RIG:<n>
     float eyeDrowsy = 10.0f;         // estimate after a DROWSY result
     float eyeAlert = 90.0f;          // estimate after NOT_DROWSY, and recovery target
     float eyeRecoverPerSec = 80.0f / 60.0f;   // estimated eye: 10 -> 90 in ~60 s
@@ -77,6 +88,18 @@ public:
         _haveEye = true;
     }
 
+    // RIG / CAR mode (RIG ON / RIG OFF from the Pi). Leaving RIG drops its score.
+    void setRigMode(bool on) {
+        _rigMode = on;
+        if (!on) _haveRig = false;
+    }
+    // Driving score from the G29 rig (RIG:<n>), 0-100, 100 = smooth driving.
+    void setRigDriving(float value, uint32_t nowMs) {
+        _rigDriving = clamp(value, 0.0f, 100.0f);
+        _rigAtMs = nowMs;
+        _haveRig = true;
+    }
+
     // Bench override (serial SCORE n): pins the score for durationMs.
     void force(float value, uint32_t nowMs, uint32_t durationMs) {
         _forced = clamp(value, 0.0f, 100.0f);
@@ -98,6 +121,7 @@ public:
 
         _driving = drivingScore(d);
         _partial = !_haveEye || (uint32_t)(nowMs - _eyeAtMs) > _cfg.eyeStaleMs;
+        _rigFresh = _rigMode && _haveRig && (uint32_t)(nowMs - _rigAtMs) <= _cfg.rigStaleMs;
 
         if (_forcing && (int32_t)(nowMs - _forceUntilMs) >= 0) _forcing = false;
 
@@ -108,6 +132,7 @@ public:
         } else {
             _score = _cfg.eyeWeight * _eye + (1.0f - _cfg.eyeWeight) * _driving;
         }
+        if (_rigFresh && !_forcing && _rigDriving < _score) _score = _rigDriving;
         updateLevel();
     }
 
@@ -119,6 +144,9 @@ public:
     bool forced() const { return _forcing; }
     bool eyeEstimated() const { return _eyeEstimated; }
     AlertLevel level() const { return _level; }
+    bool rigMode() const { return _rigMode; }
+    bool rigFresh() const { return _rigFresh; }       // RIG mode and a recent RIG:<n>
+    float rigDriving() const { return _rigDriving; }
 
     float drivingScore(const DrivingRatios &d) const {
         const float r[] = {d.steer, d.brake, d.rpm, d.speed, d.throttle};
@@ -165,7 +193,30 @@ private:
     bool _forcing = false;
     float _forced = 100.0f;
     uint32_t _forceUntilMs = 0;
+    bool _rigMode = false;
+    bool _haveRig = false;
+    bool _rigFresh = false;
+    float _rigDriving = 100.0f;
+    uint32_t _rigAtMs = 0;
 };
+
+// RIG:<0-100>: the rig's driving score, relayed by the Pi. Integer only.
+inline bool parseRig(const char *s, int *out) {
+    if (s == nullptr || out == nullptr) return false;
+    if (!(s[0] == 'R' || s[0] == 'r') || !(s[1] == 'I' || s[1] == 'i') ||
+        !(s[2] == 'G' || s[2] == 'g') || s[3] != ':') return false;
+    const char *p = s + 4;
+    if (!(*p >= '0' && *p <= '9')) return false;
+    int v = 0;
+    while (*p >= '0' && *p <= '9') {
+        v = v * 10 + (*p - '0');
+        if (v > 100) return false;
+        ++p;
+    }
+    if (*p != '\0') return false;
+    *out = v;
+    return true;
+}
 
 // --- Reserved for the Logitech G29 simulator source (not used yet) --------
 // DRV:<steer_deg>:<throttle_pct>:<brake_pct>, e.g. DRV:-12.5:30:0

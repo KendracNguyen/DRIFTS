@@ -230,6 +230,13 @@
           <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="raw-still">--</div></div>
         </div>
         <button class="ble-btn primary raw-link" id="raw-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
+        <div class="rig-mode" id="rig-mode" hidden>
+          <div class="rig-seg" role="group" aria-label="Driving source">
+            <button type="button" id="mode-car" class="on" onclick="setRigMode(false)">Car mode</button>
+            <button type="button" id="mode-rig" onclick="setRigMode(true)">Rig mode</button>
+          </div>
+          <div class="rig-note" id="rig-note">Car mode: driving score from the car (OBD-II + motion).</div>
+        </div>
         <div id="raw-car" hidden>
           <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
           <div class="raw-grid">
@@ -237,6 +244,8 @@
             <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="raw-level">--</div></div>
             <div class="tele-box"><div class="tele-lbl">Speed</div><div class="tele-val mono" id="raw-speed">--</div></div>
             <div class="tele-box"><div class="tele-lbl">RPM</div><div class="tele-val mono" id="raw-rpm">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Mode</div><div class="tele-val mono" id="raw-mode">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Rig score</div><div class="tele-val mono" id="raw-rigscore">--</div></div>
           </div>
         </div>
       </div>

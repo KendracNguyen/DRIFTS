@@ -72,6 +72,7 @@ static constexpr uint32_t SCORE_FORCE_MS = 30000;
 static DrvSample lastDrv;
 static uint32_t lastDrvMs = 0;
 static bool drvAnnounced = false;
+static bool rigIgnoredAnnounced = false;   // RIG:<n> while in CAR mode: say so once
 
 // The Pi is one peer, reached over the wire (pi_uart.h) or BLE (ble_hub.h).
 static bool piConnected(uint32_t now) { return PiWire.isPiConnected(now) || Hub.isPiConnected(); }
@@ -167,6 +168,10 @@ static void printStatus() {
                   (int)piConnected(millis()), (int)Hub.isPhoneConnected(), (int)PiWire.isPiConnected(millis()),
                   (unsigned long)Obd.noDataCount(), (unsigned long)Obd.errorCount(),
                   (unsigned long)Obd.rxOverflows());
+    Serial.printf("[MODE] %s%s\n", alertScore.rigMode() ? "RIG" : "CAR",
+                  alertScore.rigMode() ? (alertScore.rigFresh() ? " (rig driving score live)" : " (no RIG:<n> in the last 3 s)") : "");
+    if (alertScore.rigFresh())
+        Serial.printf("[MODE] rig driving score %.0f: alert = lower of it and the normal score\n", alertScore.rigDriving());
     Serial.printf("[SCORE] alert %.0f (%s) = eye %.0f%s x0.7 + driving %.0f x0.3%s%s | "
                   " | system issue: %s\n",
                   alertScore.score(), alertLevelName(alertScore.level()),
@@ -177,8 +182,29 @@ static void printStatus() {
                   GATE_BENCH_MODE ? "bench mode" : (!imuPresent ? "IMU missing" : "none"));
 }
 
-// EYE:<n> and DRV:s:t:b, from the Pi over BLE or typed on the console.
+// EYE:<n>, DRV:s:t:b, and the rig messages (RIG ON / RIG OFF / RIG:<n> / EVT:<type>),
+// from the Pi or typed on the console.
 static bool tryScoreMessage(const String &msg, const char *source) {
+    if (msg.equalsIgnoreCase("RIG ON") || msg.equalsIgnoreCase("RIG OFF")) {
+        const bool on = msg.equalsIgnoreCase("RIG ON");
+        alertScore.setRigMode(on);
+        Serial.printf("[MODE] %s mode (from %s)%s\n", on ? "RIG" : "CAR", source,
+                      on ? ": G29 driving score can escalate alerts by itself" : "");
+        return true;
+    }
+    int rig = 0;
+    if (parseRig(msg.c_str(), &rig)) {
+        alertScore.setRigDriving((float)rig, millis());
+        if (!alertScore.rigMode() && !rigIgnoredAnnounced) {
+            rigIgnoredAnnounced = true;
+            Serial.printf("[MODE] RIG:%d from %s ignored: CAR mode (send RIG ON first)\n", rig, source);
+        }
+        return true;
+    }
+    if (msg.startsWith("EVT:") || msg.startsWith("evt:")) {
+        Serial.printf("[RIG] Driving event from %s: %s\n", source, msg.c_str() + 4);
+        return true;
+    }
     int eye = 0;
     if (parseEye(msg.c_str(), &eye)) {
         alertScore.setEye((float)eye, millis());
@@ -479,12 +505,13 @@ void loop() {
     // 7. Telemetry: the phone and the Pi (Whisplay screen) both read it.
     if (now - lastPhoneMs >= PHONE_UPDATE_MS) {
         lastPhoneMs = now;
-        char json[256];
+        char json[320];
         snprintf(json, sizeof(json),
                  "{\"rpm\":%.0f,\"spd\":%.1f,\"thr\":%.1f,\"g\":%.2f,\"yaw\":%.1f,\"steer\":%d,"
                  "\"obd\":\"%s\",\"hz\":%.1f,\"gate\":\"%s\",\"drv\":\"%s\","
                  "\"pi\":\"%s\",\"alert\":%s,\"test\":%s,"
-                 "\"score\":%.0f,\"lvl\":\"%s\",\"part\":%s,\"dscore\":%.0f}",
+                 "\"score\":%.0f,\"lvl\":\"%s\",\"part\":%s,\"dscore\":%.0f,"
+                 "\"mode\":\"%s\",\"rig\":%.0f}",
                  snap.rpm, snap.speed, snap.throttle, Motion.longitudinalG(),
                  Motion.yawRateDps(), snap.steer_reversal_count,
                  Obd.stateName(), Obd.achievedHz(),
@@ -494,7 +521,9 @@ void loop() {
                  isPinTestActive() ? "true" : "false",
                  alertScore.score(), alertLevelName(alertScore.level()),
                  alertScore.partial() ? "true" : "false",
-                 alertScore.driving());       // driving score: read by the Tokyo Pi 5
+                 alertScore.driving(),        // driving score: read by the Tokyo Pi 5
+                 alertScore.rigMode() ? "rig" : "car",
+                 alertScore.rigFresh() ? alertScore.rigDriving() : -1.0f);
         Hub.pushPhoneStatus(json);
         PiWire.pushStatus(json);        // the Pi's Whisplay screen, over the wire
     }

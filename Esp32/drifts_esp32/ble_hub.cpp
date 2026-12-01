@@ -93,7 +93,7 @@ bool BleHub::init() {
     g_resultQueue = xQueueCreate(4, RESULT_MAX);
 
     NimBLEDevice::init(DEVICE_NAME);
-    NimBLEDevice::setMTU(247);
+    NimBLEDevice::setMTU(517);   // the 1 Hz status JSON is up to ~260 bytes (v25 rig fields)
 
     g_server = NimBLEDevice::createServer();
     g_server->setCallbacks(&g_serverCallbacks);
