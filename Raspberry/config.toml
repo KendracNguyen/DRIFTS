@@ -71,7 +71,7 @@ button_hold = "shutdown"         # held >= hold_s: power the Pi off safely ("non
 hold_s = 5.0
 double_s = 0.4
 joystick = false       # ours is the plain version (no joystick); true on the "Joy" version
-rotate = 0             # picture turned clockwise: 0, 90, 180 (upside down) or 270
+rotate = 90            # picture turned clockwise: 0, 90 (landscape, the car mount), 180 (upside down) or 270
 awake_after_s = 20.0   # an alert this long asks "Say 'I am awake'" (0 = off)
 awake_window_s = 10.0  # how long it asks
 redraw_hz = 2.0        # dashboard redraws/s at most: each redraw costs the face camera CPU on a Pi Zero (0 = no limit)

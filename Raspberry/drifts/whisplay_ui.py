@@ -141,9 +141,10 @@ def font_name() -> str:
 
 # ---------------------------------------------------------------- drawing helpers (logical 240 x 280 px)
 class Canvas:
-    def __init__(self):
+    def __init__(self, size=(W, H), bg=None):
         from PIL import Image, ImageDraw
-        self.img = Image.new("RGB", (W * S, H * S), BG)
+        self.size = size                      # (240, 280) portrait; (280, 240) for the landscape welcome
+        self.img = Image.new("RGB", (size[0] * S, size[1] * S), BG if bg is None else bg)
         self.d = ImageDraw.Draw(self.img)
 
     def _p(self, *v):
@@ -178,7 +179,7 @@ class Canvas:
 
     def done(self):
         from PIL import Image
-        return self.img.resize((W, H), Image.LANCZOS)
+        return self.img.resize(self.size, Image.LANCZOS)
 
 
 def mix(a, b, t):
@@ -408,42 +409,77 @@ def wrap(c: Canvas, text: str, width: float, size: int, weight: int = 400) -> li
 
 # ---------------------------------------------------------------- views
 BARS = ((255, 255, 255), (255, 255, 0), (0, 255, 0), (0, 255, 255), (255, 0, 255), (255, 0, 0), (0, 0, 255))
-WELCOME_RED = (232, 34, 48)
+WELCOME_RED = (190, 24, 44)                 # the logo's red
 
 
 ASSETS = Path(__file__).with_name("assets")
-WELCOME_ART = ASSETS / "drifts_logo_square.webp"     # the DRIFTS artwork, square, full size
-WELCOME_IMAGE = ASSETS / "welcome_240x280.png"       # the same, cropped to the screen (fallback)
+WELCOME_LOGO = ASSETS / "drifts_logo_full.png"       # globe + road, DRIFTS, DRIVER SAFETY (on white)
+WELCOME_BG = (255, 255, 255)
+WELCOME_TRACK = (232, 232, 234)
+WELCOME_MUTED = (110, 110, 116)
 _welcome_cache: dict = {}
 
 
-def welcome_image():
-    """The start-up artwork at the canvas's drawing size (sides of the square art
-    trimmed to the 240 x 280 screen), or None if neither file can be read."""
-    if "img" not in _welcome_cache:
+def welcome_logo():
+    """The DRIFTS logo (PIL, RGB on white), or None if the file can't be read."""
+    if "logo" not in _welcome_cache:
         from PIL import Image
-        img = None
         try:
-            art = Image.open(WELCOME_ART).convert("RGB")
-            cw = round(art.height * W / H)
-            x0 = (art.width - cw) // 2
-            img = art.crop((x0, 0, x0 + cw, art.height)).resize((W * S, H * S), Image.LANCZOS)
+            _welcome_cache["logo"] = Image.open(WELCOME_LOGO).convert("RGB")
         except (OSError, ValueError):
-            try:
-                img = Image.open(WELCOME_IMAGE).convert("RGB").resize((W * S, H * S), Image.LANCZOS)
-            except (OSError, ValueError):
-                img = None
-        _welcome_cache["img"] = img
-    return _welcome_cache["img"]
+            _welcome_cache["logo"] = None
+    return _welcome_cache["logo"]
+
+
+def _exit_icon(c: Canvas, x: float, y: float, col, s: float = 15) -> None:
+    """A door with an arrow leaving it (the mockup's exit mark)."""
+    h = s / 2
+    c.line([(x - h * .1, y - h * .8), (x - h * .9, y - h * .8), (x - h * .9, y + h * .8), (x - h * .1, y + h * .8)],
+           fill=col, width=s / 7, joint="curve")
+    c.line([(x - h * .35, y), (x + h * .9, y)], fill=col, width=s / 7)
+    c.poly([(x + h * 1.05, y), (x + h * .45, y - h * .5), (x + h * .45, y + h * .5)], fill=col)
+
+
+def welcome_frame(progress: float = 0.0, landscape: bool = False):
+    """Start-up screen: maroon DRIFTS bar, the logo on white, a progress bar and "Starting up...".
+    Portrait 240 x 280, or 280 x 240 drawn for a screen mounted sideways ([whisplay] rotate 90 / 270)."""
+    from PIL import Image
+    w, h = (H, W) if landscape else (W, H)
+    c = Canvas((w, h), bg=WELCOME_BG)
+    bar_h = 34 if landscape else 38
+    grad = Image.new("RGB", (2, 1))
+    grad.putpixel((0, 0), MAROON_DEEP)
+    grad.putpixel((1, 0), MAROON)
+    c.img.paste(grad.resize((w * S, bar_h * S), Image.BILINEAR), (0, 0))
+    c.text(14, bar_h / 2, "DRIFTS", 19, 700, (255, 255, 255), "lm")
+    icon(c, "wifi", w - 44, bar_h / 2, (255, 255, 255), 16, bg=MAROON)
+    _exit_icon(c, w - 18, bar_h / 2, (255, 255, 255), 15)
+    logo = welcome_logo()
+    bottom = 58 if landscape else 64                 # room for the bar and the words under the logo
+    box_w, box_h = w - 40, h - bar_h - bottom - 8
+    if logo is not None:
+        k = min(box_w / logo.width, box_h / logo.height)
+        lw, lh = round(logo.width * k * S), round(logo.height * k * S)
+        lx = (w * S - lw) // 2
+        ly = round((bar_h + 6) * S + (box_h * S - lh) / 2)
+        c.img.paste(logo.resize((lw, lh), Image.LANCZOS), (lx, ly))
+    else:
+        c.text(w / 2, bar_h + 6 + box_h / 2, "DRIFTS", 30, 700, MAROON, "mm")
+    p = max(0.0, min(1.0, progress))
+    bx0, bx1, by = w * 0.18, w * 0.82, h - bottom + 16
+    c.rrect(bx0, by, bx1, by + 7, 3.5, fill=WELCOME_TRACK)
+    if p > 0:
+        c.rrect(bx0, by, bx0 + max(7, (bx1 - bx0) * p), by + 7, 3.5, fill=WELCOME_RED)
+    c.text(w / 2, by + 26, "Starting up...", 15, 500, WELCOME_MUTED, "mm")
+    return c.done()
 
 
 def view_welcome(c: Canvas, st: UiState, ctx: dict) -> None:
-    """Start-up: the DRIFTS artwork (the colour-bar screen if the image is missing)."""
-    art = welcome_image()
-    if art is not None:
-        c.img.paste(art, (0, 0))
+    """Start-up (portrait canvas): the DRIFTS logo screen; the colour bars if the logo is missing."""
+    if welcome_logo() is None:
+        view_welcome_bars(c, st, ctx)
         return
-    view_welcome_bars(c, st, ctx)
+    c.img.paste(welcome_frame(ctx.get("boot_progress", 0.0)).resize(c.img.size))
 
 
 def view_welcome_bars(c: Canvas, st: UiState, ctx: dict) -> None:
@@ -637,6 +673,8 @@ def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optiona
     view = page if isinstance(page, str) else "score"
     if not booted:
         view = "welcome"
+    if view == "welcome" and ctx.get("landscape") and welcome_logo() is not None and not banner:
+        return welcome_frame(ctx.get("boot_progress", 0.0), landscape=True)   # drawn sideways-native
     c = Canvas()
     if view not in ("welcome", "face"):   # full-screen: no header bar
         header(c, st)
@@ -990,6 +1028,8 @@ def orient(img, rotate: int):
     rotate %= 360
     if rotate == 0:
         return img
+    if img.size == (H, W) and rotate in (90, 270):          # already drawn landscape (the welcome screen)
+        return img.rotate(-rotate, expand=True)
     if rotate == 180:
         return img.rotate(180)
     rgb = img.convert("RGB")
@@ -1343,6 +1383,8 @@ class WhisplayUI:
         ctx = self.context(now)
         if view == "welcome":                      # the three squares fill in over the start-up
             ctx["boot_step"] = min(2, int((now - self.t0) / (BOOT_S / 3)))
+            ctx["boot_progress"] = (ctx["boot_step"] + 1) / 3      # fills in three steps: few redraws
+            ctx["landscape"] = self.cfg.rotate % 180 == 90
         if view == "face":
             ctx.update(self.startup.context())
         anim = int(now * 8) if view == "awake" else 0

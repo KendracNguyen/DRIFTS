@@ -20,7 +20,7 @@ The hardware datasheet is in [`../Hardware/whisplay-hat.md`](../Hardware/whispla
 | Awake check (Level 3): an alert lasting 20 s asks "Say 'I am awake'" | `WhisplayUI.ask_awake()` / `confirm_awake()` | simulated; the voice reply itself is phase 4 |
 | **Side button:** short press = brightness (10 / 30 / 50 / 70 / 100 %, remembered); long / double for developers; each mapped in `config.toml` | `ButtonDecoder`, `WhisplayUI.do()`, `set_brightness()` | simulated (31 Whisplay unit tests in all) |
 | Joy version: 5-way joystick (centre = the button, up / down = brightness). **Ours is the plain version** | `joystick = true` | simulated |
-| Screen rotation: `rotate` = 0, 90, 180 or 270 degrees clockwise. At 90 / 270 the screens are scaled to fit the sideways 280 × 240 view (~14 % smaller) | `rotate = 90`, `orient()` | simulated; 90 confirmed wanted on our mount |
+| Screen rotation: `rotate` = 0, 90, 180 or 270 degrees clockwise (**90 is the default**: the car mount). At 90 / 270 the welcome screen is drawn landscape (280 × 240); the other screens are scaled to fit the sideways view (~14 % smaller) | `rotate = 90`, `orient()` | simulated; 90 confirmed wanted on our mount |
 | Clean shutdown: screen and LED off | `WhisplayUI.close()` | simulated |
 | Bring-up self-test | `python -m drifts.whisplay_check --hw` | simulated |
 | Installer: PiSugar driver, gpiod, spidev, groups, font | `WHISPLAY=1 bash deploy/install.sh` | not run on a Pi yet |
@@ -43,7 +43,7 @@ The driver never has to touch the screen. It changes by itself:
 
 | When | Shows |
 | --- | --- |
-| Starting (4 s) | **Welcome**: the DRIFTS artwork (steering wheel, alertness gauge, chequered flag; `drifts/assets/`), and the voice says **"Welcome to Drifts."** If the artwork file is missing: the colour-bar screen |
+| Starting (4 s) | **Welcome**: maroon DRIFTS bar, the DRIFTS logo (globe and road, "DRIVER SAFETY"; `drifts/assets/drifts_logo_full.png`) on white, a progress bar filling in three steps and "Starting up...". The voice says **"Welcome to Drifts."** If the logo file is missing: the colour-bar screen |
 | After the welcome (with the camera, `drifts.live --whisplay`) | **Face check**: the camera on the LCD, mirrored, with an oval and hints ("Move left", "Come closer"). Once the face sits in the oval: **Look at the road**, the road pose is taken (about 3 s) |
 | Always, after that | **Score**: the alertness ring (green 70+, yellow 50–69, red below 50, grey with no data) and two lines under it |
 | The driver starts a calibration **in the phone app** (Settings → Calibration) | **Calibration**: quick road pose ("Look at the road"), or the 9-pose profile / accuracy test (the current pose in large text, step *n* of 9, a hold bar). Then **"Calibration complete"** for 3 s and the voice says so |
