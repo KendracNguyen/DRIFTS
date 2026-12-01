@@ -42,3 +42,10 @@ body.pi-mode #vision-canvas { display: none; }
   font-weight: 600; color: var(--ios-subtext); cursor: pointer; }
 .rig-seg button.on { background: var(--ios-blue); color: #fff; }
 .rig-note { font-size: 11px; color: var(--ios-subtext); margin-top: 6px; }
+
+/* Outputs card (Sensors tab): one Test Signal button per output */
+.out-card { padding: 4px 14px; }
+.out-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.out-row + .out-row { border-top: 1px solid rgba(60, 60, 67, 0.12); }
+.out-btn { flex: 0 0 128px; width: 128px; margin: 0; padding: 9px 0; }
+.out-btn.running { opacity: 0.6; pointer-events: none; }

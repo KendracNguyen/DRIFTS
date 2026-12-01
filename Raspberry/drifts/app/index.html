@@ -505,6 +505,26 @@
         <div class="tele-sub" id="ble-support-note" style="margin-top:6px;font-size:10.5px;">Works in Chrome/Edge on Android, Windows, macOS &amp; ChromeOS. On iPhone use the Bluefy browser.</div>
       </div>
 
+      <!-- OUTPUTS: test the alert outputs, 3 s each (js/outputs.js) -->
+      <div class="section-label">
+        <span>Outputs</span>
+        <span id="out-route" style="font-size:10.5px;color:#8E8E93;text-transform:none;">Pi not connected</span>
+      </div>
+      <div class="card out-card">
+        <div class="out-row">
+          <div><div class="device-name">Buzzer</div><div class="device-status" id="out-st-buzzer">Sounds for 3 seconds</div></div>
+          <button class="ble-btn primary out-btn" id="out-btn-buzzer" onclick="testOutput('buzzer')">Test Signal</button>
+        </div>
+        <div class="out-row">
+          <div><div class="device-name">Seat Vibration</div><div class="device-status" id="out-st-vibration">Vibrates for 3 seconds</div></div>
+          <button class="ble-btn primary out-btn" id="out-btn-vibration" onclick="testOutput('vibration')">Test Signal</button>
+        </div>
+        <div class="out-row">
+          <div><div class="device-name">Voice (LCD speaker)</div><div class="device-status" id="out-st-voice">Says &ldquo;Test&rdquo;</div></div>
+          <button class="ble-btn primary out-btn" id="out-btn-voice" onclick="testOutput('voice')">Test Signal</button>
+        </div>
+      </div>
+
       <div class="section-label">Smartphone Web APIs</div>
       <div class="device-item" onclick="enableHardwareSensors()">
         <div class="device-left">
@@ -771,5 +791,6 @@
 
 <!-- Phone safety notice (shown once a week) -->
 <script src="js/safety-notice.js"></script>
+<script src="js/outputs.js"></script>
 </body>
 </html>
