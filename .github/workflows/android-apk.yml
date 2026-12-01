@@ -30,6 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Start the log
+        run: echo "## checkout ok" > "$GITHUB_WORKSPACE/build.log"
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -39,7 +42,14 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK (preinstalled on the runner)
+        run: |
+          {
+            echo "## node $(node -v), java: $(java -version 2>&1 | head -1)"
+            echo "ANDROID_HOME=${ANDROID_HOME:-unset} ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+            ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" | tail -3
+            echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          } 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
 
       - name: Capacitor project
         run: |
