@@ -1,5 +1,5 @@
 gpio,direction,component,signal,firmware_constant,notes
-10,output_pwm,Vibration motor modules x4,IN via R1 100R; R2 10k to GND,MOTOR_PIN,LEDC 20kHz 8-bit; modules have an onboard driver
+10,output_pwm,Vibration motors via DRV8871 driver board(s),IN1 via R1 100R; R2 10k to GND; IN2 to GND,MOTOR_PIN,LEDC 20kHz 8-bit; DRV8871 VM 6.5-45 V (12 V); see schematic.md 2a
 11,output_pwm,Piezo buzzer leg A,LS1 pin 1 via R6 100R,PIEZO_A_PIN,5 kHz 50%; differential with GPIO 18; passive element required
 18,output_pwm,Piezo buzzer leg B,LS1 pin 2 via R7 100R,PIEZO_B_PIN,Same LEDC channel as 11 output-inverted; off = both LOW
 21,bidirectional,MPU-6050,I2C SDA,IMU_SDA_PIN,Wire.begin(21_22) must be explicit; C6 default SDA is 23
