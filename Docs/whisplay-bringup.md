@@ -218,7 +218,7 @@ double press are for **developers on the bench**. Set the actions in
 brightness = 70                  # first start; then the button's last level
 remember_brightness = true
 button_short = "brightness"      # default
-button_long = "repeat_voice"     # default
+button_long = "theme"            # default: light / dark screens
 button_double = "calibrate"      # default; "none" = no double press and no 0.4 s wait
 long_s = 1.5
 double_s = 0.4
@@ -228,6 +228,7 @@ awake_window_s = 10.0
 
 | Action | Does |
 | --- | --- |
+| `theme` | light ↔ dark screens (remembered; also Profile → LCD Screen in the phone app) |
 | `repeat_voice` | plays the last voice message again |
 | `calibrate` | re-takes the road pose, like Quick calibrate in the app (needs `drifts.live`; the car program shows "needs the camera") |
 | `awake_check` | shows the awake check now (to test the screen and the voice) |
@@ -257,7 +258,7 @@ normally and treats them as `none` (with a warning in the log).
 - **During the awake check**, any press answers "I am awake" (the backup until the voice reply exists).
 - **During an alert** (Intervention 1 or 2), a short or double press **acknowledges** it instead of changing the brightness:
   the screen shows "Acknowledged" and the voice repeat pauses for 60 s.
-- The ESP32's buzzer and motors keep running either way. A long press during an alert still repeats the message.
+- The ESP32's buzzer and motors keep running either way. A long press during an alert repeats the message (even when it is mapped to `theme`).
 
 Every press is logged.
 

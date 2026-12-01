@@ -83,6 +83,26 @@ INK = RGB["lcd_text"]
 MUTED = RGB["lcd_muted"]
 GREEN, YELLOW, RED, GREY = RGB["green"], RGB["yellow"], RGB["red"], RGB["grey"]
 DARK_INK = (11, 11, 13)
+ON_BAR = (255, 255, 255)        # text and icons on the maroon bars: white in both themes
+
+# Light and dark screens (phone app, or the button's "theme" action; [whisplay] theme).
+THEMES = {
+    "dark": {"BG": RGB["lcd_bg"], "SURFACE": RGB["lcd_surface"], "LINE": RGB["lcd_line"],
+             "TRACK": RGB["track"], "INK": RGB["lcd_text"], "MUTED": RGB["lcd_muted"]},
+    "light": {"BG": (244, 244, 246), "SURFACE": (255, 255, 255), "LINE": (222, 222, 228),
+              "TRACK": (226, 226, 232), "INK": RGB["text"], "MUTED": RGB["text_muted"]},
+}
+THEME = "dark"
+
+
+def apply_theme(name: str) -> str:
+    """Switch the screen colours (module-wide: every view reads them when it draws)."""
+    global THEME, BG, SURFACE, LINE, TRACK, INK, MUTED
+    name = name if name in THEMES else "dark"
+    t = THEMES[name]
+    BG, SURFACE, LINE, TRACK, INK, MUTED = t["BG"], t["SURFACE"], t["LINE"], t["TRACK"], t["INK"], t["MUTED"]
+    THEME = name
+    return name
 
 BOOT_S = 4.0
 S = 2                       # drawn at 2x, then scaled down: smooth arcs and text
@@ -150,7 +170,8 @@ class Canvas:
     def _p(self, *v):
         return [round(x * S) for x in v]
 
-    def text(self, x, y, s, size=14, weight=400, fill=INK, anchor="la"):
+    def text(self, x, y, s, size=14, weight=400, fill=None, anchor="la"):
+        fill = INK if fill is None else fill
         self.d.text(self._p(x, y), s, font=font(size, weight), fill=fill, anchor=anchor)
 
     def width(self, s, size=14, weight=400) -> float:
@@ -163,7 +184,8 @@ class Canvas:
         self.d.rounded_rectangle(self._p(x0, y0, x1, y1), radius=r * S, fill=fill, outline=outline,
                                  width=round(width * S))
 
-    def line(self, pts, fill=INK, width=1.6, joint="curve"):
+    def line(self, pts, fill=None, width=1.6, joint="curve"):
+        fill = INK if fill is None else fill
         self.d.line([round(v * S) for p in pts for v in p], fill=fill, width=max(1, round(width * S)), joint=joint)
 
     def circle(self, x, y, r, fill=None, outline=None, width=1.6):
@@ -188,8 +210,10 @@ def mix(a, b, t):
 
 
 # ---------------------------------------------------------------- icons: simple line icons, size ~ 16 px
-def icon(c: Canvas, name: str, x: float, y: float, col=INK, s: float = 16, bg=DARK_INK) -> None:
+def icon(c: Canvas, name: str, x: float, y: float, col=None, s: float = 16, bg=None) -> None:
     """Draws icon `name` centred on (x, y), about s px across (bg: the colour behind it)."""
+    col = INK if col is None else col
+    bg = BG if bg is None else bg
     h = s / 2
     w = max(1.4, s / 10)
     if name == "check":
@@ -309,13 +333,13 @@ def header(c: Canvas, st: UiState) -> None:
     grad.putpixel((0, 0), MAROON_DEEP)
     grad.putpixel((1, 0), MAROON)
     c.img.paste(grad.resize((W * S, 30 * S), Image.BILINEAR), (0, 0))
-    c.text(12, 15, "DRIFTS", 18, 700, INK, "lm")
+    c.text(12, 15, "DRIFTS", 18, 700, ON_BAR, "lm")
     if st.demo:
         x = 14 + c.width("DRIFTS", 18, 700) + 6
         c.rrect(x, 8, x + 36, 22, 4, fill=(255, 255, 255))
         c.text(x + 18, 15, "DEMO", 9, 700, MAROON, "mm")
     for name, ok, x in (("link", st.esp_linked, 196), ("car", st.obd_ok, 222)):
-        icon(c, name, x, 15, INK if ok else (120, 90, 96), 15)
+        icon(c, name, x, 15, ON_BAR if ok else (200, 150, 160), 15, bg=MAROON)
         if not ok:
             c.line([(x - 8, 22), (x + 8, 8)], fill=RED, width=1.8)
 
@@ -327,8 +351,8 @@ def header_bar(c: Canvas, text: str) -> None:
     grad.putpixel((0, 0), MAROON_DEEP)
     grad.putpixel((1, 0), MAROON)
     c.img.paste(grad.resize((W * S, 30 * S), Image.BILINEAR), (0, 0))
-    c.text(12, 15, "DRIFTS", 18, 700, INK, "lm")
-    c.text(228, 15, text, 13, 600, INK, "rm")
+    c.text(12, 15, "DRIFTS", 18, 700, ON_BAR, "lm")
+    c.text(228, 15, text, 13, 600, ON_BAR, "rm")
 
 
 def title(c: Canvas, text: str, y: float = 47, ico: Optional[str] = None) -> None:
@@ -368,8 +392,9 @@ def gauge(c: Canvas, x: float, y: float, r: float, thick: float, score: Optional
         c.arc(x, y, r, 0, 360, col, thick)
 
 
-def pill(c: Canvas, x0, y0, x1, y1, text, fill, ink=INK, ico: Optional[str] = None, size=15, weight=700,
+def pill(c: Canvas, x0, y0, x1, y1, text, fill, ink=None, ico: Optional[str] = None, size=15, weight=700,
          r: Optional[float] = None):
+    ink = INK if ink is None else ink
     c.rrect(x0, y0, x1, y1, r if r is not None else ((y1 - y0) / 2 if y1 - y0 < 30 else 12), fill=fill)
     cy = (y0 + y1) / 2
     tw = c.width(text, size, weight)
@@ -389,8 +414,8 @@ def badge(c: Canvas, x1: float, y: float, state: Optional[bool]) -> None:
     c.text(x1 - 8, y, text, 11, 600, col, "rm")
 
 
-def footer(c: Canvas, text: str, col=MUTED, y: float = 262) -> None:
-    c.text(120, y, text, 11, 400, col, "mm")
+def footer(c: Canvas, text: str, col=None, y: float = 262) -> None:
+    c.text(120, y, text, 11, 400, MUTED if col is None else col, "mm")
 
 
 def wrap(c: Canvas, text: str, width: float, size: int, weight: int = 400) -> list:
@@ -684,7 +709,7 @@ def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optiona
         DRAW[view](c, st, ctx)
     if banner:
         c.rrect(14, 236, 226, 270, 12, fill=MAROON)
-        c.text(120, 253, banner, 14, 600, INK, "mm")
+        c.text(120, 253, banner, 14, 600, ON_BAR, "mm")
     return c.done()
 
 
@@ -945,7 +970,7 @@ class ButtonDecoder:
             return 0.0 if self._down is None or self._hold_fired else now - self._down
 
 
-ACTIONS = ("brightness", "brightness_up", "brightness_down", "repeat_voice", "calibrate", "awake_check",
+ACTIONS = ("brightness", "brightness_up", "brightness_down", "theme", "repeat_voice", "calibrate", "awake_check",
            "shutdown", "none")
 SHUTDOWN_S = 3.0          # "Shutting down" on screen (and the voice) before the Pi powers off
 MOVING_KMH = 5.0          # no shutdown above this speed (the ESP32's fail-safe would drop a later alert)
@@ -1100,22 +1125,41 @@ BRIGHTNESS_STEPS = (10, 30, 50, 70, 100)      # % backlight; 10 is for night dri
 STATE_FILE = REPO / "Raspberry" / "logs" / "whisplay_state.json"   # the last brightness, kept over restarts
 
 
+def _read_state(path: Optional[Path]) -> dict:
+    try:
+        d = json.loads(Path(path).read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def load_brightness(path: Optional[Path], default: int) -> int:
     try:
-        v = int(json.loads(Path(path).read_text())["brightness"])
-        return max(5, min(100, v))
-    except (OSError, ValueError, KeyError, TypeError):
+        return max(5, min(100, int(_read_state(path)["brightness"])))
+    except (KeyError, ValueError, TypeError):
         return default
 
 
-def save_brightness(path: Optional[Path], value: int) -> None:
+def load_theme(path: Optional[Path], default: str) -> str:
+    t = _read_state(path).get("theme")
+    return t if t in THEMES else (default if default in THEMES else "dark")
+
+
+def save_state(path: Optional[Path], **values) -> None:
+    """Merge values (brightness, theme) into the state file kept over restarts."""
     if path is None:
         return
     try:
+        d = _read_state(path)
+        d.update(values)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(json.dumps({"brightness": value}))
+        Path(path).write_text(json.dumps(d))
     except OSError as exc:
-        log.warning("[UI] could not save the brightness: %s", exc)
+        log.warning("[UI] could not save the screen settings: %s", exc)
+
+
+def save_brightness(path: Optional[Path], value: int) -> None:
+    save_state(path, brightness=value)
 
 
 class WhisplayUI:
@@ -1142,6 +1186,8 @@ class WhisplayUI:
         # The brightness set with the button is remembered (not in simulation, unless a path is given)
         self.state_path = state_path if state_path is not None else (None if sim else STATE_FILE)
         self.brightness = load_brightness(self.state_path, cfg.brightness) if cfg.remember_brightness else cfg.brightness
+        # Light / dark screens: the last choice (button or phone app), else [whisplay] theme
+        self.theme = apply_theme(load_theme(self.state_path, getattr(cfg, "theme", "dark")))
         self.t0: Optional[float] = None
         self.banner: Optional[str] = None
         self.banner_until = 0.0
@@ -1234,7 +1280,19 @@ class WhisplayUI:
             return self.start_shutdown(st, now)
         if action in ("brightness", "brightness_up", "brightness_down"):
             return self.set_brightness(self._next_brightness(action), now)
+        if action == "theme":
+            return self.set_theme("light" if self.theme == "dark" else "dark", now)
         return "none"
+
+    def set_theme(self, name: str, now: Optional[float] = None) -> str:
+        """Light or dark screens (the button's long press, or the phone app). Remembered."""
+        self.theme = apply_theme(name)
+        self._key = None                                    # redraw now
+        save_state(self.state_path, theme=self.theme)
+        if now is not None:
+            self._flash("Light screen" if self.theme == "light" else "Dark screen", now)
+        log.info("[UI] Screen theme: %s", self.theme)
+        return f"theme {self.theme}"
 
     def _next_brightness(self, action: str) -> int:
         b, steps = self.brightness, BRIGHTNESS_STEPS
@@ -1296,7 +1354,10 @@ class WhisplayUI:
             self._flash("Acknowledged", now)
             did = "acknowledge"
         else:
-            did = self.do(self.actions.get(event, "none"), st, now)
+            action = self.actions.get(event, "none")
+            if st.tier >= 1 and action == "theme":
+                action = "repeat_voice"         # during an alert a long press repeats the warning, not the colours
+            did = self.do(action, st, now)
         self.presses.append((now, event, did))
         del self.presses[:-50]
         log.info("[UI] button %s -> %s", event, did)

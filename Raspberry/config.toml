@@ -59,12 +59,13 @@ repeat_s = 60.0        # Level 2 warning repeats this often
 stale_s = 5.0          # ESP32 status older than this = connection lost
 # The screen changes by itself (score, calibration from the phone app, the
 # awake check). The side button's short press sets the screen brightness
-# (10 -> 30 -> 50 -> 70 -> 100 %, remembered over restarts). Actions:
-# brightness, brightness_up, brightness_down, repeat_voice, calibrate,
+# (10 -> 30 -> 50 -> 70 -> 100 %, remembered over restarts); a long press
+# switches light / dark screens (also in the phone app, remembered). Actions:
+# brightness, brightness_up, brightness_down, theme, repeat_voice, calibrate,
 # awake_check (show the awake screen), none. During an alert or the awake
 # check any press confirms "I'm awake"; that can't be changed.
 button_short = "brightness"
-button_long = "repeat_voice"     # held >= long_s
+button_long = "theme"            # held >= long_s: light / dark screens
 button_double = "calibrate"      # two presses within double_s ("none" = no wait after a press)
 long_s = 1.5
 button_hold = "shutdown"         # held >= hold_s: power the Pi off safely ("none" = off). Not during an alert or while moving

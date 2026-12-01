@@ -618,6 +618,18 @@
         <input type="checkbox" id="chk-darkmode" onchange="toggleNightMode(); saveSettings()">
       </div>
 
+      <!-- The DRIFTS LCD (Whisplay) on the Pi: light or dark screens (js/pi.js). Shown when the Pi has it. -->
+      <div class="setting-row" id="row-lcd-theme" hidden>
+        <div>
+          <div class="setting-label">LCD Screen</div>
+          <div class="setting-sub">The DRIFTS display in the car &bull; also a long press on its button</div>
+        </div>
+        <div class="rig-seg lcd-seg" role="group" aria-label="LCD screen theme">
+          <button type="button" id="lcd-dark" onclick="setLcdTheme('dark')">Dark</button>
+          <button type="button" id="lcd-light" onclick="setLcdTheme('light')">Light</button>
+        </div>
+      </div>
+
       <!-- DRIVING ALERT PREFERENCES -->
       <div class="section-label">Driving Alert Preferences</div>
       <div class="setting-row">
