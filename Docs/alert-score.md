@@ -28,9 +28,11 @@ alert score = 0.70 × eye score  +  0.30 × driving score
 75 to return to OK, 55 to leave LOW. Moving down happens at the threshold. A
 score sitting on a boundary therefore does not flicker the alerts.
 
-**Partial score:** if no eye data has arrived for 2 minutes, the score uses
-driving data only and `STATUS` says `PARTIAL`. Until the eye model exists this
-is the normal state between Pi results.
+**Partial score:** if no face score has arrived from the Pi for 2 minutes, the
+score uses driving data only and `STATUS` says `PARTIAL: no face data, driving
+only`. The Pi sends its face score (the message is still called `EYE:<n>`) every
+2 s once the camera has seen a face for its first measuring window (about 60 s
+with the face mesh); a face out of view stops it.
 
 > ⚠ **Until the eye model is trained, the score is a heuristic** built from
 > driving data and the Pi's yes/no answer — not a measured fatigue level.

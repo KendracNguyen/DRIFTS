@@ -172,12 +172,12 @@ static void printStatus() {
                   alertScore.rigMode() ? (alertScore.rigFresh() ? " (rig driving score live)" : " (no RIG:<n> in the last 3 s)") : "");
     if (alertScore.rigFresh())
         Serial.printf("[MODE] rig driving score %.0f: alert = lower of it and the normal score\n", alertScore.rigDriving());
-    Serial.printf("[SCORE] alert %.0f (%s) = eye %.0f%s x0.7 + driving %.0f x0.3%s%s | "
+    Serial.printf("[SCORE] alert %.0f (%s) = face %.0f%s x0.7 + driving %.0f x0.3%s%s | "
                   " | system issue: %s\n",
                   alertScore.score(), alertLevelName(alertScore.level()),
                   alertScore.eye(), alertScore.eyeEstimated() ? " (est.)" : "",
                   alertScore.driving(),
-                  alertScore.partial() ? " | PARTIAL: no eye data, driving only" : "",
+                  alertScore.partial() ? " | PARTIAL: no face data, driving only" : "",
                   alertScore.forced() ? " | FORCED by SCORE command" : "",
                   GATE_BENCH_MODE ? "bench mode" : (!imuPresent ? "IMU missing" : "none"));
 }

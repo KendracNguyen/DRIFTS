@@ -13,6 +13,12 @@ STATUS = ("[STATUS] obd=scanning layout=none 0.0 Hz | rpm 0 (sd 0, n 0) spd 0 (s
           "nodata 0 err 0 ovf 0")
 SCORE = ("[SCORE] alert 100 (OK) = eye 90 (est.) x0.7 + driving 100 x0.3 | PARTIAL: no eye data, "
          "driving only | system issue: bench mode")
+SCORE_V27 = ("[SCORE] alert 65 (CAUTION) = face 50 x0.7 + driving 100 x0.3 | system issue: none")
+
+
+def test_score_line_face_wording():                 # firmware v27 says "face", older "eye"
+    d = parse_serial_line(SCORE_V27)
+    assert d["score"] == 65.0 and d["eye"] == 50.0 and d["drv_score"] == 100.0 and d["part"] is False
 
 
 def test_firmware_version():

@@ -47,7 +47,7 @@ _STATUS_RE = re.compile(
     r"\[STATUS\] obd=(?P<obd>\S+) layout=\S+ (?P<hz>[\d.]+) Hz \| rpm (?P<rpm>[\d.]+) .*?"
     r"spd (?P<spd>[\d.]+) .*?thr (?P<thr>[\d.]+)")
 _SCORE_RE = re.compile(
-    r"\[SCORE\] alert (?P<score>[\d.]+) \((?P<lvl>\w+)\) = eye (?P<eye>[\d.]+)"
+    r"\[SCORE\] alert (?P<score>[\d.]+) \((?P<lvl>\w+)\) = (?:face|eye) (?P<eye>[\d.]+)"   # "eye" before v27
     r"(?:.*?driving (?P<drv>[\d.]+))?")
 _FW_RE = re.compile(r"\[STATUS\] firmware (?P<fw>\S+)")
 

@@ -717,7 +717,7 @@ async function tick(){let s;try{s=await (await fetch("/status.json",{cache:"no-s
  const titleCase=t=>t?t.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()):"";
  $("sttitle").textContent=titleCase(ui.title)||"No Score";$("stsub").textContent=ui.subtitle||"Waiting for the ESP32";
  $("sticon").innerHTML=svg(ui.icon||"dash",20);$("sticon").style.color=BAND_INK[ui.band]||"var(--grey)";$("sticon").style.display="flex";
- $("stnote").textContent=(p.part?"Driving data only (no eye data)":"")+(s.outputs&&s.outputs.no_driving?"Eye only (no ESP32 data)":"");
+ $("stnote").textContent=(p.part?"Driving data only (no face data)":"")+(s.outputs&&s.outputs.no_driving?"Face only (no ESP32 data)":"");
  // current status
  const fc=s.face,ps=s.pose||{};
  const open=fc&&fc.found&&fc.openness!=null?` (${Math.round(Math.max(0,Math.min(1,fc.openness))*100)}%)`:"";
