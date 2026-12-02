@@ -177,19 +177,17 @@ body.hosted .pi-only { display: none !important; }
 .sig-panel { margin-top: 0; }
 
 /* ---------- map pins: orange face, yellow wheel (as the mockup), A / B */
-.tv-pin { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
-  border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28); }
+.tv-pin { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border: 3px solid currentColor; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22); }
 .tv-pin svg { width: 19px; height: 19px; }
-.tv-pin.face { background: linear-gradient(145deg, #FFB070, #F26B1D); color: #fff; }
-.tv-pin.driving { background: linear-gradient(145deg, #FFE27A, #F5B400); color: #8A5A00; }
-.tv-pin.small { width: 22px; height: 22px; border-radius: 7px; border-width: 1.5px; box-shadow: none; flex-shrink: 0; }
-.tv-pin.small svg { width: 14px; height: 14px; }
-.tv-end { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); display: flex; align-items: center;
-  justify-content: center; color: #fff; font-weight: 800; font-size: 13px; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
-.tv-end span { transform: rotate(45deg); line-height: 1; }
-.tv-end.a { background: #1FA34A; }
-.tv-end.b { background: #D62D2D; }
-.tv-tiles { filter: grayscale(0.85) brightness(1.06) contrast(0.9); }
+.tv-pin.face { color: #F26B1D; }                         /* white fill, orange ring and icon */
+.tv-pin.driving { color: #E2A400; }                      /* white fill, gold ring and icon */
+.tv-pin.small { width: 24px; height: 24px; border-width: 2px; box-shadow: none; flex-shrink: 0; }
+.tv-pin.small svg { width: 13px; height: 13px; }
+.tv-endpin { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+/* OpenStreetMap, softened toward the mockup: light, gentle greens and blues */
+.tv-tiles { filter: saturate(0.6) brightness(1.13) contrast(0.8); }
+.tv-map .leaflet-control-attribution { font-size: 8.5px; background: rgba(255, 255, 255, 0.7); padding: 0 4px; }
 .tv-nomap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   color: var(--ios-subtext); font-size: 13px; font-weight: 600; padding: 12px; background: #EEF0F2; }
 .tv-nomap small { font-weight: 500; margin-top: 4px; max-width: 260px; }

@@ -18,6 +18,19 @@ const TV_ICON = {
 };
 
 function tvScoreColor(v) { return v >= 75 ? '#34C759' : v >= 50 ? '#FFB020' : '#FF3B30'; }
+// The route blends like the mockup: green (100) -> yellow (78) -> orange (58) -> red (35 and below)
+const TV_RAMP = [[35, [229, 37, 37]], [58, [255, 122, 26]], [78, [244, 200, 22]], [100, [30, 190, 60]]];
+function tvRouteColor(v) {
+  v = Math.max(TV_RAMP[0][0], Math.min(100, v));
+  for (let i = 1; i < TV_RAMP.length; i++) {
+    const [v1, c1] = TV_RAMP[i - 1], [v2, c2] = TV_RAMP[i];
+    if (v <= v2) {
+      const k = (v - v1) / (v2 - v1);
+      return `rgb(${c1.map((c, j) => Math.round(c + (c2[j] - c) * k)).join(',')})`;
+    }
+  }
+  return 'rgb(30,190,60)';
+}
 function tvBehaviorRows(trip, compact) {
   const s = behaviorScores(trip);
   if (!s) return '<div class="tv-nodata">Behavior is recorded from this version on.</div>';
@@ -42,12 +55,17 @@ function tvBehaviorRows(trip, compact) {
 
 // ---------------------------------------------------------------- the map
 function tvMarker(kind) {
-  return L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15],
+  return L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
     html: `<div class="tv-pin ${kind}">${TV_ICON[kind]}</div>` });
 }
 function tvEndPin(letter) {
-  return L.divIcon({ className: '', iconSize: [26, 34], iconAnchor: [13, 32],
-    html: `<div class="tv-end ${letter === 'A' ? 'a' : 'b'}"><span>${letter}</span></div>` });
+  const fill = letter === 'A' ? '#22B04B' : '#E0262B';
+  return L.divIcon({ className: 'tv-endpin', iconSize: [30, 40], iconAnchor: [15, 38],
+    html: `<svg viewBox="0 0 30 40" width="30" height="40" aria-label="${letter === 'A' ? 'Start' : 'End'}">
+      <path d="M15 1C7.3 1 1.5 6.9 1.5 14.4c0 9.6 11.6 22.3 12.4 23.2a1.5 1.5 0 0 0 2.2 0c.8-.9 12.4-13.6 12.4-23.2C28.5 6.9 22.7 1 15 1z"
+            fill="${fill}" stroke="#fff" stroke-width="2"/>
+      <text x="15" y="19.5" text-anchor="middle" font-size="14" font-weight="800" fill="#fff"
+            font-family="Inter, system-ui, sans-serif">${letter}</text></svg>` });
 }
 
 function tvDrawMap(el, trip, opts = {}) {
@@ -61,7 +79,6 @@ function tvDrawMap(el, trip, opts = {}) {
   }
   const map = L.map(el, { zoomControl: false, attributionControl: !opts.mini, dragging: !opts.mini,
     scrollWheelZoom: !opts.mini, doubleClickZoom: !opts.mini, boxZoom: false, keyboard: !opts.mini, touchZoom: !opts.mini });
-  if (!opts.mini) L.control.zoom({ position: 'topright' }).addTo(map);   // clear of the A pin
   // OpenStreetMap's own tiles (no key), muted to a light grey in CSS (.tv-tiles) like the mockup
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, className: 'tv-tiles',
@@ -70,8 +87,8 @@ function tvDrawMap(el, trip, opts = {}) {
   const bounds = [];
   for (let i = 1; i < route.length; i++) {                       // the route, coloured by the score
     const a = route[i - 1], b = route[i];
-    L.polyline([[a[0], a[1]], [b[0], b[1]]], { color: tvScoreColor(b[3]), weight: opts.mini ? 4 : 6, opacity: 0.95,
-      lineCap: 'round' }).addTo(map);
+    L.polyline([[a[0], a[1]], [b[0], b[1]]], { color: tvRouteColor((a[3] + b[3]) / 2), weight: opts.mini ? 5 : 7,
+      opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(map);
     bounds.push([a[0], a[1]], [b[0], b[1]]);
   }
   if (route.length) {
