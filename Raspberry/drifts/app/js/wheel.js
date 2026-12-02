@@ -118,6 +118,7 @@ function fireWheelEvent(type, impulse, reason, now) {
   appState.lastAnomalySource = 'W';
   logEvent(`[WHEEL] ${reason} (+${impulse} anomaly)`, impulse >= 50 ? 'danger' : 'warn');
   if (typeof rigWheelEvent === 'function') rigWheelEvent(type);   // rig mode: relay to the ESP32 (js/pi.js)
+  if (typeof behaviorWheelEvent === 'function') behaviorWheelEvent(type, reason);   // trip behavior (js/behavior.js)
 }
 
 function pollWheel(now, dt) {

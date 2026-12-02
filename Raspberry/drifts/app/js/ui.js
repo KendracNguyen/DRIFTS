@@ -20,7 +20,9 @@ function showScreen(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('screen-' + name).classList.add('active');
-  document.getElementById('nav-' + name).classList.add('active');
+  // Trip Analysis belongs to the Logs tab
+  (document.getElementById('nav-' + name) || document.getElementById('nav-history')).classList.add('active');
+  document.getElementById('screen-' + name).scrollTop = 0;
   if (name === 'garage') renderMaintenance();   // due dates move with the calendar
 }
 

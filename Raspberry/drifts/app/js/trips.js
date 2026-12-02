@@ -16,6 +16,9 @@ const TRIP_EVENT_META = {
   alarm:     { icon: '!', color: '#FF3B30', label: 'Full-screen alarm' },
   safe:      { icon: '✔', color: '#86252D', label: 'I am safe' },
   collision: { icon: '✱', color: '#FF3B30', label: 'ATS collision' },
+  accel:     { icon: '⇡', color: '#E8A400', label: 'Harsh acceleration' },
+  brake:     { icon: '⇣', color: '#E8A400', label: 'Harsh braking' },
+  corner:    { icon: '↱', color: '#E8A400', label: 'Sharp turn' },
   fine:      { icon: '$', color: '#FF9500', label: 'ATS fine' },
   routine:   { icon: '◎', color: '#86252D', label: 'Routine face check' },
   sos:       { icon: '✆', color: '#FF3B30', label: 'SOS contact' },
@@ -55,8 +58,11 @@ function beginTripLog() {
     start: Date.now(), end: null,
     lowest: 100, final: null, alerts: 0, alarms: 0,
     miles: 0, maxMph: 0,     // from GPS (js/gps.js)
-    events: []
+    events: [],
+    route: [],               // [lat, lon, seconds from start, score] (js/behavior.js)
+    behavior: behaviorNew(),
   };
+  behaviorReset();
   tripLog.unshift(currentTrip);
   tripLog = tripLog.slice(0, TRIP_LOG_MAX);
   openTripId = currentTrip.id;
@@ -74,7 +80,10 @@ function describeInputs() {
 
 function tripEvent(type, text) {
   if (!currentTrip) return;
-  currentTrip.events.push({ t: Date.now(), type, text, ufas: appState.alertnessScore });
+  const ev = { t: Date.now(), type, text, ufas: appState.alertnessScore };
+  const fix = typeof gpsState !== 'undefined' && gpsState.last;
+  if (fix && Date.now() - fix.t < 15000) { ev.lat = +fix.lat.toFixed(5); ev.lon = +fix.lon.toFixed(5); }   // where it happened
+  currentTrip.events.push(ev);
   if (type === 'camera') currentTrip.alerts++;
   if (type === 'alarm') currentTrip.alarms++;
   saveTripLog();
@@ -103,6 +112,25 @@ function trackTripScore() {
   }
   if (now - tripSavedAt > 5000) saveTripLog();
   if (now - tripRenderedAt > 2000 && document.getElementById('screen-history').classList.contains('active')) renderTripLog();
+}
+
+// A thinned GPS route with the score at each point (the Trip Analysis map)
+function tripRoutePoint(fix, accurate) {
+  if (!currentTrip || !accurate) return;
+  const r = currentTrip.route || (currentTrip.route = []);
+  const t = Math.round((fix.t - currentTrip.start) / 1000);
+  const last = r[r.length - 1];
+  if (last && gpsDistanceM({ lat: last[0], lon: last[1] }, fix) < BEHAVIOR_CONFIG.routeEveryM &&
+      t - last[2] < BEHAVIOR_CONFIG.routeEveryS) return;
+  r.push([+fix.lat.toFixed(5), +fix.lon.toFixed(5), t, appState.alertnessScore]);
+  if (r.length > BEHAVIOR_CONFIG.routeMax) currentTrip.route = r.filter((_, i) => i % 2 === 0 || i === r.length - 1);
+}
+
+// Face vs driving, for the map icons and the filters
+const TRIP_FACE_TYPES = ['eyes', 'distract'];
+const TRIP_DRIVING_TYPES = ['accel', 'brake', 'corner', 'collision', 'fine'];
+function tripEventKind(e) {
+  return TRIP_FACE_TYPES.includes(e.type) ? 'face' : TRIP_DRIVING_TYPES.includes(e.type) ? 'driving' : null;
 }
 
 function tripAddMiles(miles) {
@@ -220,7 +248,7 @@ function renderTripLog() {
           </div>
           <svg class="trip-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
-        ${open ? `<div class="trip-events"><div class="trip-ev-title">Important Events</div><ul>${events}</ul></div>` : ''}
+        ${open ? `<div class="trip-events">${live ? '' : `<button class="trip-analysis-btn" onclick="openTripAnalysis('${t.id}')">Trip Analysis: map &amp; driving behavior ›</button>`}<div class="trip-ev-title">Important Events</div><ul>${events}</ul></div>` : ''}
       </div>`;
   }).join('');
 }

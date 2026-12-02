@@ -152,3 +152,100 @@ body.hosted .pi-only { display: none !important; }
 .sig-sub { font-size: 9.5px; color: var(--ios-subtext); margin-top: 2px; min-height: 11px; }
 .sig-note { font-size: 11.5px; color: var(--ios-subtext); line-height: 1.4; margin: 2px 2px 4px; }
 .sig-note:empty { display: none; }
+
+/* ---------- Home while driving: glance only, as in ToShare (score, status line, camera alerts this
+   trip, the Face / Driving / Motion bars, camera card, rest stop, arrived); details and the last trip hidden */
+.phone.driving #last-trip-wrap,
+.phone.driving #sig-details-btn,
+.phone.driving .sig-tabs,
+.phone.driving .sig-panel,
+.phone.driving #cam-line { display: none !important; }
+
+/* ---------- See details (one button) and its tabs */
+.sig-details { margin: 8px 0 0; border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 700;
+  color: var(--ios-blue); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.sig-details span { display: inline-block; font-size: 15px; line-height: 1; transition: transform 0.2s ease; }
+.sig-details.open span { transform: rotate(90deg); }
+.sig-tabs { display: flex; gap: 6px; margin: -4px 0 8px; }
+.sig-tabs[hidden] { display: none; }
+.sig-tabs button { flex: 1; border: 1px solid rgba(60, 60, 67, 0.16); background: var(--ios-card, #fff); border-radius: 999px;
+  padding: 7px 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--ios-subtext); cursor: pointer; }
+.sig-tabs button.on { background: var(--ios-blue); border-color: var(--ios-blue); color: #fff; }
+.sig-panel { margin-top: 0; }
+
+/* ---------- map pins: orange face, yellow wheel (as the mockup), A / B */
+.tv-pin { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border: 3px solid currentColor; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22); }
+.tv-pin svg { width: 19px; height: 19px; }
+.tv-pin.face { color: #F26B1D; }                         /* white fill, orange ring and icon */
+.tv-pin.driving { color: #E2A400; }                      /* white fill, gold ring and icon */
+.tv-pin.small { width: 24px; height: 24px; border-width: 2px; box-shadow: none; flex-shrink: 0; }
+.tv-pin.small svg { width: 13px; height: 13px; }
+.tv-endpin { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+/* OpenStreetMap, softened toward the mockup: light, gentle greens and blues */
+.tv-tiles { filter: saturate(0.6) brightness(1.13) contrast(0.8); }
+.tv-map .leaflet-control-attribution { font-size: 8.5px; background: rgba(255, 255, 255, 0.7); padding: 0 4px; }
+.tv-nomap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  color: var(--ios-subtext); font-size: 13px; font-weight: 600; padding: 12px; background: #EEF0F2; }
+.tv-nomap small { font-weight: 500; margin-top: 4px; max-width: 260px; }
+
+/* ---------- Home: Last trip */
+.last-trip { cursor: pointer; padding: 14px; }
+.lt-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.lt-score { width: 46px; height: 46px; border-radius: 50%; border: 4px solid #34C759; display: flex; align-items: center;
+  justify-content: center; font-weight: 800; font-size: 17px; flex-shrink: 0; }
+.lt-head-text { flex: 1; display: flex; flex-direction: column; font-size: 12px; color: var(--ios-subtext); line-height: 1.3; }
+.lt-head-text b { font-size: 14.5px; color: var(--ios-text); }
+.lt-go { font-size: 12.5px; font-weight: 700; color: var(--ios-blue); white-space: nowrap; }
+.lt-map { height: 130px; border-radius: 14px; overflow: hidden; background: #EEF0F2; margin-bottom: 10px; }
+.lt-sub { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--ios-subtext); margin: 2px 0 6px; }
+
+/* ---------- behavior bars (Home and Trip Analysis) */
+.tv-beh { display: flex; align-items: center; gap: 11px; padding: 7px 4px; }
+.tv-beh.face { background: rgba(255, 59, 48, 0.07); border-radius: 12px; padding: 8px 6px; }
+.tv-beh-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; color: var(--ios-text); flex-shrink: 0; }
+.tv-beh-icon svg { width: 25px; height: 25px; }
+.tv-beh-icon.face { color: #F26B1D; }
+.tv-beh-body { flex: 1; min-width: 0; }
+.tv-beh-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; color: var(--ios-text); }
+.tv-beh-head span { font-size: 13px; font-weight: 800; color: var(--ios-text); }
+.tv-beh-track { height: 7px; border-radius: 4px; background: rgba(120, 120, 128, 0.16); overflow: hidden; margin-top: 5px; }
+.tv-beh-fill { height: 100%; border-radius: 4px; }
+.tv-beh-note { font-size: 11px; color: var(--ios-subtext); margin-top: 3px; }
+.tv-nodata { font-size: 12.5px; color: var(--ios-subtext); padding: 4px; }
+
+/* ---------- Trip Analysis screen */
+.tv-top { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; }
+.tv-back { border: 0; background: rgba(120, 120, 128, 0.14); width: 34px; height: 34px; border-radius: 50%; font-size: 24px;
+  line-height: 1; color: var(--ios-text); cursor: pointer; padding: 0 0 3px; }
+.tv-title { font-size: 21px; font-weight: 800; color: var(--ios-text); }
+.tv-meta { font-size: 12px; color: var(--ios-subtext); }
+.tv-chips { display: flex; gap: 8px; margin-bottom: 10px; }
+.tv-chip { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 6px; border-radius: 999px;
+  border: 1.5px solid rgba(60, 60, 67, 0.16); background: var(--ios-card, #fff); font: inherit; font-size: 13.5px; font-weight: 700;
+  color: var(--ios-text); cursor: pointer; }
+.tv-chip.on.face { border-color: #F26B1D; background: #FFF1E7; }
+.tv-chip.on.driving { border-color: #F5B400; background: #FFF8DB; }
+.tv-chip.on.all { border-color: var(--ios-blue); background: var(--ios-blue); color: #fff; }
+.tv-map-card { padding: 0; overflow: hidden; }
+.tv-map { height: 300px; background: #EEF0F2; }
+.tv-summary { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: center; }
+.tv-sum-row { grid-column: 1; display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--ios-text); }
+.tv-sum-row b { margin-left: auto; font-size: 15px; }
+.tv-sum-dot { width: 22px; height: 22px; border-radius: 7px; background: rgba(120, 120, 128, 0.2); flex-shrink: 0; }
+.tv-sum-scores { grid-column: 2; grid-row: 1 / span 3; display: flex; flex-direction: column; gap: 8px; padding-left: 14px;
+  border-left: 1px solid rgba(60, 60, 67, 0.14); text-align: center; }
+.tv-sum-scores small { display: block; font-size: 11px; color: var(--ios-subtext); font-weight: 600; }
+.tv-sum-scores b { font-size: 24px; font-weight: 800; }
+.tv-events { list-style: none; padding: 6px 12px; margin: 0 0 16px; }
+.tv-events li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(60, 60, 67, 0.1);
+  font-size: 13px; color: var(--ios-text); }
+.tv-events li:last-child { border-bottom: 0; }
+.tv-events li > div { flex: 1; min-width: 0; }
+.tv-events li .mono { font-size: 11px; color: var(--ios-subtext); margin-left: 6px; }
+.tv-ev-text { font-size: 12px; color: var(--ios-subtext); margin-top: 2px; }
+.tv-ev-score { font-weight: 800; }
+.tv-none { color: var(--ios-subtext); justify-content: center; }
+.trip-analysis-btn { width: 100%; margin: 4px 0 10px; border: 0; border-radius: 12px; padding: 10px; background: var(--ios-blue);
+  color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.leaflet-popup-content { font-size: 12.5px; line-height: 1.4; }

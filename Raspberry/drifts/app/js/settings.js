@@ -19,6 +19,7 @@ function saveSettings() {
   settings.autoSleep = document.getElementById('chk-autosleep').checked;
   settings.lockoutAlerts = document.getElementById('sel-lockout-alerts').value;
   settings.faceCheckMin = document.getElementById('sel-facecheck').value;
+  settings.speedLimitMph = document.getElementById('sel-speed-limit').value;
   settings.sirenVolume = document.getElementById('slider-siren-vol').value;
   settings.sirenFreq = appState.sirenFreq;
   settings.sirenWave = appState.sirenWave;
@@ -38,6 +39,7 @@ function applySettings() {
   if (typeof settings.autoSleep === 'boolean') document.getElementById('chk-autosleep').checked = settings.autoSleep;
   setSelect('sel-lockout-alerts', settings.lockoutAlerts);
   setSelect('sel-facecheck', settings.faceCheckMin);
+  setSelect('sel-speed-limit', settings.speedLimitMph);
   if (settings.sirenVolume != null) {
     document.getElementById('slider-siren-vol').value = settings.sirenVolume;
     updateSirenSettings();

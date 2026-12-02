@@ -49,6 +49,15 @@ function handleGPSPosition(pos) {
   }
   updateRestCard();
 
+  // Route and driving behavior for the trip (js/behavior.js)
+  let heading = (c.heading != null && !Number.isNaN(c.heading)) ? c.heading : null;
+  if (heading === null && last && dist > 8) {
+    const r = Math.PI / 180, y = Math.sin((fix.lon - last.lon) * r) * Math.cos(fix.lat * r);
+    const x = Math.cos(last.lat * r) * Math.sin(fix.lat * r) - Math.sin(last.lat * r) * Math.cos(fix.lat * r) * Math.cos((fix.lon - last.lon) * r);
+    heading = (Math.atan2(y, x) / r + 360) % 360;
+  }
+  if (typeof behaviorGps === 'function') behaviorGps(fix, mps <= GPS_CONFIG.maxPlausibleMps ? mps : 0, heading, accurate);
+
   // Distance for the odometer
   if (!accurate) return;              // keep the previous anchor until a good fix arrives
   if (last && dt > 0) {

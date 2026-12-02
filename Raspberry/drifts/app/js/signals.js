@@ -9,13 +9,21 @@
 
 const SIGNALS = { open: null };
 
+// See details (no group): open the last tab (Face first) or close; a tab: show that group
 function toggleSignals(group) {
-  SIGNALS.open = SIGNALS.open === group ? null : group;
+  if (group === undefined) SIGNALS.open = SIGNALS.open ? null : (SIGNALS.last || 'face');
+  else SIGNALS.open = group;
+  if (SIGNALS.open) SIGNALS.last = SIGNALS.open;
+  const btn = document.getElementById('sig-details-btn');
+  if (btn) { btn.setAttribute('aria-expanded', SIGNALS.open ? 'true' : 'false'); btn.classList.toggle('open', !!SIGNALS.open);
+             btn.firstChild.textContent = SIGNALS.open ? 'Hide details' : 'See details'; }
+  const tabs = document.getElementById('sig-tabs');
+  if (tabs) tabs.hidden = !SIGNALS.open;
   for (const g of ['driving', 'face', 'motion']) {
-    const panel = document.getElementById('sig-panel-' + g), btn = document.getElementById('sig-more-' + g);
+    const panel = document.getElementById('sig-panel-' + g), tab = document.getElementById('sig-tab-' + g);
     const on = SIGNALS.open === g;
     if (panel) panel.hidden = !on;
-    if (btn) { btn.setAttribute('aria-expanded', on ? 'true' : 'false'); btn.classList.toggle('open', on); }
+    if (tab) { tab.classList.toggle('on', on); tab.setAttribute('aria-selected', on ? 'true' : 'false'); }
   }
   signalsRender();
 }
