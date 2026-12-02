@@ -38,6 +38,7 @@
 <link rel="stylesheet" href="css/sheet.css">
 <link rel="stylesheet" href="css/drivemode.css">
 <link rel="stylesheet" href="css/devmode.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/brand.css">
 <link rel="stylesheet" href="css/preflight.css">
 </head>
@@ -112,6 +113,22 @@
         <button class="home-greeting-set" id="home-greeting-set" onclick="openProfileName()" hidden>Add your name</button>
       </div>
 
+      <!-- LAST TRIP (js/tripview.js): only while parked, after a trip; tap for Trip Analysis -->
+      <div id="last-trip-wrap" hidden>
+        <div class="section-label"><span>Last Trip</span><span id="lt-meta" style="font-size:10.5px;color:#8E8E93;text-transform:none;"></span></div>
+        <div class="card last-trip" role="button" tabindex="0" onclick="openTripAnalysis(tripLog.find(x => x !== currentTrip && x.end).id)"
+             onkeydown="if(event.key==='Enter')this.click()">
+          <div class="lt-head">
+            <div class="lt-score" id="lt-score" title="Lowest alertness score this trip">--</div>
+            <div class="lt-head-text"><b>Lowest alertness</b><span>Tap for the trip map and every event</span></div>
+            <span class="lt-go">Trip Analysis ›</span>
+          </div>
+          <div class="lt-map" id="lt-map"></div>
+          <div class="lt-sub">Driving Behavior</div>
+          <div id="lt-behavior"></div>
+        </div>
+      </div>
+
       <!-- COMBINED FUSION ALERTNESS SCORE -->
       <div class="section-label">Unified Fusion Alertness Score</div>
       <div class="card score-card">
@@ -134,22 +151,25 @@
           <div class="bar-row sig-row">
             <div class="bar-label">Driving</div>
             <div class="bar-track"><div class="bar-fill" id="bar-driving" style="width:0%;"></div></div>
-            <button type="button" class="sig-more" id="sig-more-driving" onclick="toggleSignals('driving')" aria-expanded="false" aria-controls="sig-panel-driving">More<span aria-hidden="true">›</span></button>
           </div>
           <div class="bar-row sig-row">
             <div class="bar-label">Face</div>
             <div class="bar-track"><div class="bar-fill" id="bar-face" style="width:0%;"></div></div>
-            <button type="button" class="sig-more" id="sig-more-face" onclick="toggleSignals('face')" aria-expanded="false" aria-controls="sig-panel-face">More<span aria-hidden="true">›</span></button>
           </div>
           <div class="bar-row sig-row">
             <div class="bar-label">Motion</div>
             <div class="bar-track"><div class="bar-fill" id="bar-motion" style="width:0%;"></div></div>
-            <button type="button" class="sig-more" id="sig-more-motion" onclick="toggleSignals('motion')" aria-expanded="false" aria-controls="sig-panel-motion">More<span aria-hidden="true">›</span></button>
           </div>
+          <button type="button" class="sig-details" id="sig-details-btn" onclick="toggleSignals()" aria-expanded="false">See details<span aria-hidden="true">›</span></button>
         </div>
       </div>
 
-      <!-- SIGNALS (js/signals.js): one group at a time, under the score; asleep until opened -->
+      <!-- SIGNALS (js/signals.js): See details opens these, one tab at a time; asleep until opened -->
+      <div class="sig-tabs" id="sig-tabs" role="tablist" hidden>
+        <button type="button" role="tab" id="sig-tab-face" onclick="toggleSignals('face')">Face</button>
+        <button type="button" role="tab" id="sig-tab-driving" onclick="toggleSignals('driving')">Driving</button>
+        <button type="button" role="tab" id="sig-tab-motion" onclick="toggleSignals('motion')">Motion</button>
+      </div>
       <div class="card sig-panel" id="sig-panel-face" hidden>
         <div class="raw-head"><b>Face</b><span class="raw-src" id="sig-face-src">--</span></div>
         <div class="raw-grid">
@@ -291,6 +311,25 @@
         <svg id="btn-session-icon-end" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
         <span id="btn-session-lbl">Start Driving</span>
       </button>
+    </div>
+
+    <!-- ==================== TRIP ANALYSIS (js/tripview.js) ==================== -->
+    <div class="screen" id="screen-trip">
+      <div class="tv-top">
+        <button type="button" class="tv-back" onclick="showScreen('history')" aria-label="Back to Logs">‹</button>
+        <div><div class="tv-title">Trip Analysis</div><div class="tv-meta" id="tv-meta"></div></div>
+      </div>
+      <div class="tv-chips" role="group" aria-label="Show on the map">
+        <button type="button" class="tv-chip face" data-f="face" onclick="tvSetFilter('face')"><span class="tv-pin small face" id="tv-chip-face-ico"></span>Face</button>
+        <button type="button" class="tv-chip driving" data-f="driving" onclick="tvSetFilter('driving')"><span class="tv-pin small driving" id="tv-chip-drv-ico"></span>Driving</button>
+        <button type="button" class="tv-chip all on" data-f="all" onclick="tvSetFilter('all')">All</button>
+      </div>
+      <div class="card tv-map-card"><div class="tv-map" id="tv-map"></div></div>
+      <div class="card tv-summary" id="tv-summary"></div>
+      <div class="section-label">Driving Behavior</div>
+      <div class="card tv-behavior" id="tv-behavior"></div>
+      <div class="section-label">Events</div>
+      <ul class="card tv-events" id="tv-events"></ul>
     </div>
 
     <!-- ==================== HISTORY & LOGS SCREEN ==================== -->
@@ -754,6 +793,19 @@
         </select>
       </div>
 
+      <div class="setting-row">
+        <div>
+          <div class="setting-label">Speeding Above</div>
+          <div class="setting-sub">For the Speeding bar after each trip (GPS speed). Doesn't change the alertness score</div>
+        </div>
+        <select class="setting-select" id="sel-speed-limit" onchange="saveSettings()" aria-label="Speeding limit">
+          <option value="65">65 mph</option>
+          <option value="70">70 mph</option>
+          <option value="75" selected>75 mph</option>
+          <option value="80">80 mph</option>
+        </select>
+      </div>
+
       <!-- only for the old wake-on-demand camera; the camera now watches the whole drive -->
       <div class="setting-row" hidden>
         <div style="padding-right: 10px;">
@@ -915,7 +967,10 @@
 <script src="js/wheel.js"></script>
 <script src="js/ats.js"></script>
 <script src="js/ble.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/behavior.js"></script>
 <script src="js/trips.js"></script>
+<script src="js/tripview.js"></script>
 <script src="js/phoneface.js"></script>
 <script src="js/vision.js"></script>
 <script src="js/fusion.js"></script>
