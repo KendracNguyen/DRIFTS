@@ -153,16 +153,13 @@ body.hosted .pi-only { display: none !important; }
 .sig-note { font-size: 11.5px; color: var(--ios-subtext); line-height: 1.4; margin: 2px 2px 4px; }
 .sig-note:empty { display: none; }
 
-/* ---------- Home while driving: glance only (big score, one status line, camera card, rest stop, arrived) */
+/* ---------- Home while driving: glance only, as in ToShare (score, status line, camera alerts this
+   trip, the Face / Driving / Motion bars, camera card, rest stop, arrived); details and the last trip hidden */
 .phone.driving #last-trip-wrap,
-.phone.driving .score-card .bar-row,
 .phone.driving #sig-details-btn,
 .phone.driving .sig-tabs,
 .phone.driving .sig-panel,
-.phone.driving #cam-line,
-.phone.driving #ufas-alert-line { display: none !important; }
-.phone.driving .score-card .gauge-wrap { transform: scale(1.18); transform-origin: left center; margin-right: 10px; }
-.phone.driving .score-card .score-status { font-size: 17px; }
+.phone.driving #cam-line { display: none !important; }
 
 /* ---------- See details (one button) and its tabs */
 .sig-details { margin: 8px 0 0; border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 700;
