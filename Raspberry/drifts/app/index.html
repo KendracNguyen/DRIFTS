@@ -145,43 +145,64 @@
         </div>
       </div>
 
-      <!-- RAW SENSOR DATA: face from the Pi camera, driving from the G29 wheel (js/pi.js) -->
-      <div class="section-label">Raw Sensor Data</div>
-      <div class="card raw-card">
-        <div class="raw-head"><b>Face</b><span class="raw-src" id="raw-face-src">Pi not connected</span></div>
-        <div class="raw-grid">
-          <div class="tele-box"><div class="tele-lbl">EAR</div><div class="tele-val mono" id="raw-ear">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">MAR</div><div class="tele-val mono" id="raw-mar">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">PERCLOS</div><div class="tele-val mono" id="raw-perclos">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Eyes</div><div class="tele-val mono" id="raw-eyes">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Yaw</div><div class="tele-val mono" id="raw-yaw">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Pitch</div><div class="tele-val mono" id="raw-pitch">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Roll</div><div class="tele-val mono" id="raw-roll">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Gaze</div><div class="tele-val mono" id="raw-gaze">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Blinks</div><div class="tele-val mono" id="raw-blink">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Yawns</div><div class="tele-val mono" id="raw-yawns">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Nods</div><div class="tele-val mono" id="raw-nods">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Face score</div><div class="tele-val mono" id="raw-facescore">--</div></div>
+      <!-- STAGE 2: DRIVER CAMERA FEED (ToShare design). Sleeping while parked, watching while
+           driving (picture hidden); the picture shows only for Wake for Calibration (js/camcal.js) -->
+      <div class="section-label">
+        <span>Stage 2 • Conditional Face Verification</span>
+        <span id="cam-timer-lbl" class="mono" style="font-size:10px;text-transform:none;">Standby (Saves Battery)</span>
+      </div>
+
+      <div class="vision-card collapsed" id="vision-card">
+        <div class="vision-topbar" onclick="toggleCameraDropdown()">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span style="font-weight:600;">Driver Camera Feed</span>
+          </div>
+          <div class="vision-topbar-right">
+            <span class="vision-state-pill" id="vision-state-pill">SLEEPING</span>
+            <svg class="dropdown-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
         </div>
-        <div class="raw-head"><b>Driving</b><span class="raw-src" id="raw-wheel-src">Wheel not linked</span></div>
-        <div class="raw-grid">
-          <div class="tele-box"><div class="tele-lbl">Steer</div><div class="tele-val mono" id="raw-steer">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Steer rate</div><div class="tele-val mono" id="raw-rate">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Throttle</div><div class="tele-val mono" id="raw-throttle">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Brake</div><div class="tele-val mono" id="raw-brake">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Reversals</div><div class="tele-val mono" id="raw-reversals">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="raw-still">--</div></div>
+
+        <!-- Calibration progress (shown while calibrating) -->
+        <div class="cam-timer-bar-wrap" id="cam-timer-bar-wrap">
+          <div class="cam-timer-bar-header">
+            <span id="cam-timer-title">Calibration</span>
+            <span class="mono" id="cam-timer-inline-txt">0%</span>
+          </div>
+          <div class="cam-timer-track">
+            <div class="cam-timer-bar-fill cal-fill" id="cam-timer-bar-fill" style="width:0%"></div>
+          </div>
         </div>
-        <button class="ble-btn primary raw-link" id="raw-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
-        <div id="raw-car" hidden>
-          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
-          <div class="raw-grid">
-            <div class="tele-box"><div class="tele-lbl">Alert score</div><div class="tele-val mono" id="raw-score">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="raw-level">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Speed</div><div class="tele-val mono" id="raw-speed">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">RPM</div><div class="tele-val mono" id="raw-rpm">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Mode</div><div class="tele-val mono" id="raw-mode">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Rig score</div><div class="tele-val mono" id="raw-rigscore">--</div></div>
+
+        <div class="vision-collapsible" id="vision-collapsible">
+          <div class="vision-viewport">
+            <img id="home-cal-img" alt="DRIFTS camera (Raspberry Pi)" hidden>
+            <canvas id="vision-canvas" hidden></canvas>
+            <div class="camcal-oval home-cal-oval" id="home-cal-oval" hidden></div>
+            <div class="camcal-done" id="home-cal-done" hidden>
+              <svg width="44" height="44" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#34C759"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+
+            <!-- Standby curtain: the picture stays hidden except while calibrating -->
+            <div class="vision-standby-overlay" id="vision-standby-overlay">
+              <div class="standby-icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </div>
+              <div style="font-size:14px;font-weight:700;color:#fff;" id="standby-title">Camera in Low-Power Standby</div>
+              <p style="font-size:11.5px;color:#8E8E93;max-width:260px;margin-top:4px;line-height:1.4;" id="standby-text">
+                Watches the driver once you start driving: the Pi camera, or this phone's camera when the Pi is offline.
+              </p>
+              <button onclick="startCameraCalibration('home')" style="margin-top:12px;padding:7px 16px;border-radius:999px;background:var(--ios-blue);color:#fff;border:none;font-size:12px;font-weight:600;cursor:pointer;">
+                Wake for Calibration
+              </button>
+            </div>
+
+            <!-- Live HUD while calibrating -->
+            <div class="vision-hud-bottom" id="home-cal-hud" hidden>
+              <div class="hud-chip" id="home-cal-hint">Put your face in the oval</div>
+              <div class="hud-chip mono">POSE: <strong id="hud-pose">0° / 0°</strong></div>
+            </div>
           </div>
         </div>
       </div>
@@ -593,6 +614,48 @@
           </div>
         </div>
         <span class="bind-pill">Bind ›</span>
+      </div>
+
+
+      <!-- RAW SENSOR DATA (moved from Home): face from the camera, driving from the G29 wheel (js/pi.js) -->
+      <div class="section-label">Raw Sensor Data</div>
+      <div class="card raw-card">
+        <div class="raw-head"><b>Face</b><span class="raw-src" id="raw-face-src">Pi not connected</span></div>
+        <div class="raw-grid">
+          <div class="tele-box"><div class="tele-lbl">EAR</div><div class="tele-val mono" id="raw-ear">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">MAR</div><div class="tele-val mono" id="raw-mar">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">PERCLOS</div><div class="tele-val mono" id="raw-perclos">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Eyes</div><div class="tele-val mono" id="raw-eyes">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Yaw</div><div class="tele-val mono" id="raw-yaw">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Pitch</div><div class="tele-val mono" id="raw-pitch">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Roll</div><div class="tele-val mono" id="raw-roll">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Gaze</div><div class="tele-val mono" id="raw-gaze">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Blinks</div><div class="tele-val mono" id="raw-blink">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Yawns</div><div class="tele-val mono" id="raw-yawns">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Nods</div><div class="tele-val mono" id="raw-nods">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Face score</div><div class="tele-val mono" id="raw-facescore">--</div></div>
+        </div>
+        <div class="raw-head"><b>Driving</b><span class="raw-src" id="raw-wheel-src">Wheel not linked</span></div>
+        <div class="raw-grid">
+          <div class="tele-box"><div class="tele-lbl">Steer</div><div class="tele-val mono" id="raw-steer">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Steer rate</div><div class="tele-val mono" id="raw-rate">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Throttle</div><div class="tele-val mono" id="raw-throttle">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Brake</div><div class="tele-val mono" id="raw-brake">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Reversals</div><div class="tele-val mono" id="raw-reversals">--</div></div>
+          <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="raw-still">--</div></div>
+        </div>
+        <button class="ble-btn primary raw-link" id="raw-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
+        <div id="raw-car" hidden>
+          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
+          <div class="raw-grid">
+            <div class="tele-box"><div class="tele-lbl">Alert score</div><div class="tele-val mono" id="raw-score">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="raw-level">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Speed</div><div class="tele-val mono" id="raw-speed">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">RPM</div><div class="tele-val mono" id="raw-rpm">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Mode</div><div class="tele-val mono" id="raw-mode">--</div></div>
+            <div class="tele-box"><div class="tele-lbl">Rig score</div><div class="tele-val mono" id="raw-rigscore">--</div></div>
+          </div>
+        </div>
       </div>
 
 

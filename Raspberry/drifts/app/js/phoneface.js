@@ -192,11 +192,11 @@ function phonefaceMetrics(r, w, h, t) {
   const span = P.samples.length > 1 ? P.samples[P.samples.length - 1][0] - P.samples[0][0] : 0;
   const perclos = span >= 10 ? P.samples.reduce((a, x) => a + x[1], 0) / P.samples.length : null;
   // head pose
-  let yaw = null, pitch = null, roll = null;
+  let yaw = null, pitch = null, roll = null, rawYaw = null, rawPitch = null;
   const mx = r.facialTransformationMatrixes && r.facialTransformationMatrixes[0];
   if (mx && mx.data) {
     const [y, p, ro] = pfAngles(mx.data);
-    roll = ro;
+    roll = ro; rawYaw = y; rawPitch = p;
     yaw = pfNeutral(P.yawN, 'neutralYaw', t, y);
     pitch = pfNeutral(P.pitchN, 'neutralPitch', t, p);
   }
@@ -204,8 +204,38 @@ function phonefaceMetrics(r, w, h, t) {
     found: true, t, fps: P.fps, ear, openness, blink,
     closed: P.closed, closedFor: P.closed ? t - P.closedSince : 0,
     perclos, blinkRate: span >= 10 ? P.blinks.length * 60 / Math.min(PF_WINDOW_S, span) : null,
-    yaw, pitch, roll, landmarks: lm,
+    yaw, pitch, roll, rawYaw, rawPitch, landmarks: lm, fit: pfFaceHint(lm),
   };
+}
+
+// Is the face in the oval? The same rules as the Pi's LCD check (drifts/startup.py face_hint),
+// in the mirrored (selfie) view the driver sees.
+function pfFaceHint(lm) {
+  if (!lm || !lm.length) return { ok: false, hint: 'Look at the camera' };
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  for (const p of lm) {
+    const x = 1 - p.x;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+  }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, size = y1 - y0;
+  if (size < 0.22) return { ok: false, hint: 'Come closer' };
+  if (size > 0.80) return { ok: false, hint: 'Move back a little' };
+  if (cx < 0.36) return { ok: false, hint: 'Move right' };
+  if (cx > 0.64) return { ok: false, hint: 'Move left' };
+  if (cy < 0.34) return { ok: false, hint: 'Move down a little' };
+  if (cy > 0.66) return { ok: false, hint: 'Move up a little' };
+  return { ok: true, hint: 'Face in frame' };
+}
+
+// Calibration: these angles become the driver's "looking at the road" neutral
+function phonefaceSetNeutral(samples) {
+  const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  if (!samples.length) return false;
+  const t = (PHONEFACE.m && PHONEFACE.m.t) || performance.now() / 1000;
+  const ys = samples.map(s => s[0]), ps = samples.map(s => s[1]);
+  PHONEFACE.neutralYaw = med(ys); PHONEFACE.neutralPitch = med(ps);
+  PHONEFACE.yawN = ys.map(v => [t, v]); PHONEFACE.pitchN = ps.map(v => [t, v]);
+  return true;
 }
 
 // ---------------------------------------------------------------- preview (Sensors card only)
@@ -226,6 +256,7 @@ function phonefaceDraw(canvas, r) {
     }
   }
   c.restore();
-  c.strokeStyle = lm ? '#34C759' : '#FF3B30'; c.lineWidth = Math.max(2, w / 160);
+  const placed = !!(lm && m.fit && m.fit.ok);              // green only once the face sits in the oval
+  c.strokeStyle = placed ? '#34C759' : '#FF3B30'; c.lineWidth = Math.max(2, w / 160);
   c.beginPath(); c.ellipse(w / 2, h / 2, w * 0.21, h * 0.36, 0, 0, 2 * Math.PI); c.stroke();
 }

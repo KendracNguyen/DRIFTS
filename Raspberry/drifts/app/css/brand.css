@@ -8,8 +8,6 @@
 .vision-standby-overlay button { background: #B13447 !important; }
 
 /* Pi mode: the Raspberry Pi camera stream in the camera card */
-#pi-stream { width: 100%; max-height: 360px; object-fit: contain; display: block; background: #000; }
-body.pi-mode #vision-canvas { display: none; }
 
 /* Raw sensor data card */
 .raw-head { display: flex; justify-content: space-between; align-items: center; margin: 2px 0 8px; }
@@ -128,3 +126,16 @@ body.hosted .pi-only { display: none !important; }
   font-weight: 700; cursor: pointer; }
 .inst-btn { background: var(--ios-blue); color: #fff; margin-bottom: 8px; }
 .inst-close { background: rgba(120, 120, 128, 0.14); color: var(--ios-text); }
+
+/* Home: Driver Camera Feed card (ToShare design); the picture only while calibrating */
+.vision-viewport > [hidden] { display: none !important; }
+#home-cal-img { width: 100%; max-height: 360px; object-fit: contain; display: block; background: #000; }
+#home-cal-img.mirrored { transform: scaleX(-1); }
+.home-cal-oval { box-shadow: none; }
+.vision-card.calibrating { border-color: var(--ios-blue); box-shadow: 0 0 22px rgba(134, 37, 45, 0.28); }
+.vision-state-pill.watching { background: rgba(52, 199, 89, 0.22); color: #7CE29A; }
+.cam-timer-bar-fill.cal-fill { background: #34C759; transition: width 0.25s ease; }
+.vision-card.calibrating .cam-timer-bar-wrap { display: block; }
+#home-cal-hint { font-weight: 700; }
+#home-cal-hint.ok { color: #7CE29A; }
+#home-cal-hint.bad { color: #FF8A80; }
