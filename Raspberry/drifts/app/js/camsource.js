@@ -119,7 +119,10 @@ function camsourceRender() {
   const chk = document.getElementById('chk-phonecam');
   if (chk && document.activeElement !== chk) chk.checked = phoneCameraEnabled();
   const sub = document.getElementById('phonecam-sub');
-  if (sub) sub.textContent = CAMSRC.source === 'pi'
+  if (sub) sub.textContent = document.body.classList.contains('hosted')
+    ? (phoneCameraEnabled() ? 'This app runs on your phone: the phone camera watches the driver while driving. Nothing is recorded or sent.'
+                            : 'Off: DRIFTS uses the phone and wheel sensors only.')
+    : CAMSRC.source === 'pi'
     ? 'The DRIFTS Pi camera is in use. The phone camera takes over if the Pi goes offline.'
     : phoneCameraEnabled() ? 'In use while driving when the DRIFTS Pi is offline. Nothing is recorded or sent.'
     : 'Off: without the DRIFTS Pi, DRIFTS uses the phone and wheel sensors only.';

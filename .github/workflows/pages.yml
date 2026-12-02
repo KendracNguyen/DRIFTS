@@ -1,0 +1,36 @@
+# Publishes the DRIFTS phone app (Raspberry/drifts/app) to GitHub Pages:
+#   https://kendracnguyen.github.io/DRIFTS/
+# an https site, so it installs like an app (Add to Home Screen / Install), works offline
+# and can use the phone camera. One-time setup: repo Settings -> Pages ->
+# Build and deployment -> Source: "GitHub Actions".
+name: Web app (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths: ["Raspberry/drifts/app/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: Raspberry/drifts/app
+      - id: deployment
+        uses: actions/deploy-pages@v4
