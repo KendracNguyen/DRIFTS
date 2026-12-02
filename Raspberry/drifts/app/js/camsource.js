@@ -10,6 +10,7 @@
 const CAMSRC = {
   source: 'none',          // pi | phone | none
   previewOpen: false,      // the Sensors card's preview is showing
+  calibrating: false,      // a calibration is using the phone camera (js/camcal.js)
   lastSource: null,
 };
 const PHONE_CAM_KEY = 'drifts-phone-camera';
@@ -38,7 +39,7 @@ function camsourceTick() {
     if (box) box.hidden = true;
     PHONEFACE.preview = null;
   }
-  const want = appState.sessionActive || CAMSRC.previewOpen;
+  const want = appState.sessionActive || CAMSRC.previewOpen || CAMSRC.calibrating;
   const piOk = piCameraOnline();
   const source = piOk ? 'pi' : (phoneCameraEnabled() ? 'phone' : 'none');
   CAMSRC.source = source;
