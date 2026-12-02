@@ -214,6 +214,19 @@ class Pipeline:
         self.driver: Optional[str] = (self.profile or {}).get("name")     # the profile in use (--profile)
         self._wifi = (-1e9, None)
 
+    def face_fit(self) -> Optional[dict]:
+        """Is the face in the oval? The LCD's start-up check, for the phone app's camera
+        calibration card: {"ok", "hint", "mirror"}, or None without the face mesh."""
+        if not self.face_on:
+            return None
+        from drifts.startup import face_hint
+        frame = getattr(self.camera, "last_frame", None)
+        if frame is None:
+            return {"ok": False, "hint": "Starting the camera", "mirror": bool(self.args.mirror)}
+        h, w = frame.shape[:2]
+        ok, hint = face_hint(getattr(self.camera, "landmarks", None), w, h)
+        return {"ok": ok, "hint": hint, "mirror": bool(self.args.mirror)}
+
     def frame_for_lcd(self):
         """(the last analysed frame, its face landmarks) for the LCD's face check, or None."""
         frame = getattr(self.camera, "last_frame", None)
@@ -571,6 +584,7 @@ class Pipeline:
     def status(self) -> dict:
         st = self._status()
         st["calib_ui"] = self.calib_ui(st, time.time())
+        st["face_fit"] = self.face_fit()
         # The alertness band, label and colour, from the same rules as the LCD (drifts/ui_model.py)
         from drifts.ui_model import BANDS, COLORS, state_from_live
         ui = state_from_live(st)

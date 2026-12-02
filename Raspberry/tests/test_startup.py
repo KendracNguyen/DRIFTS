@@ -138,3 +138,19 @@ def test_drivers_list_and_name_routes_gone(profiles, tmp_path):
     finally:
         srv.shutdown()
     assert "name_recordings" not in p.privacy()
+
+
+def test_status_face_fit_for_the_app_calibration(tmp_path):
+    from test_privacy import make
+    p = make(tmp_path)
+    if not p.face_on:
+        assert p.face_fit() is None
+        return
+    p.camera.last_frame = np.zeros((480, 640, 3), np.uint8)
+    p.camera.landmarks = face_points(0.5, 0.5, 0.45)
+    assert p.face_fit() == {"ok": True, "hint": "Face in frame", "mirror": bool(p.args.mirror)}
+    p.camera.landmarks = face_points(0.25, 0.5, 0.45)
+    assert p.face_fit()["ok"] is False and p.face_fit()["hint"] == "Move right"
+    p.camera.landmarks = None
+    assert p.face_fit()["hint"] == "Look at the camera"
+    assert "face_fit" in p.status()
