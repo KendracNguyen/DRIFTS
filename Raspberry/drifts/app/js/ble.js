@@ -18,7 +18,7 @@
 const BLE_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const BLE_RX_CHAR = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // app -> module (write)
 const BLE_TX_CHAR = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // module -> app (notify)
-const BLE_SOURCE_NAMES = { M: 'manual', S: 'phone sensors', W: 'G29 wheel', A: 'ATS telemetry' };
+const BLE_SOURCE_NAMES = { M: 'manual', S: 'phone sensors', W: 'G29 wheel', A: 'ATS telemetry', C: 'camera' };
 
 let bleDevice = null;
 let bleRx = null;

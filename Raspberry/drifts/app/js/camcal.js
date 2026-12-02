@@ -29,7 +29,7 @@ function camcalHint(text, cls) {
 }
 
 function startCameraCalibration() {
-  if (typeof PI === 'undefined' || !PI.on) {
+  if (typeof PI === 'undefined' || !piOnline()) {
     showToast('Connect to the DRIFTS Pi first: open the app from the Pi, or set the module address in Profile.');
     return;
   }
@@ -71,7 +71,7 @@ function camcalFinish(ok, why) {
 
 function camcalTick() {
   const lbl = camcalEl('camcal-source-lbl');
-  if (lbl) lbl.textContent = (typeof PI !== 'undefined' && PI.on) ? 'Ready' : 'Pi not connected';
+  if (lbl) lbl.textContent = (typeof PI !== 'undefined' && piOnline()) ? 'Ready' : 'Pi not connected';
   if (CAMCAL.phase === 'idle' || CAMCAL.phase === 'done') return;
   const st = PI.st || {};
   const now = Date.now();

@@ -13,23 +13,12 @@ function handleArrivedSafely() {
   updateSessionButton();
   updateUfasAlertLine();
 
-  // 1. Stop camera recording and reset Stage 2 Vision
+  // 1. The camera stops with the trip (js/camsource.js sees sessionActive = false)
   if (appState.visionActive) bleCameraSignal(false);
   bleSend('R', { force: true });   // tells the module the trip ended (all outputs off)
   appState.visionActive = false;
-  stopRealWebcam();
-  document.getElementById('vision-standby-overlay').classList.remove('hidden');
-  const vCard = document.getElementById('vision-card');
-  vCard.classList.remove('triggered');
-  vCard.classList.add('collapsed');
-  const barFill = document.getElementById('cam-timer-bar-fill');
-  if (barFill) barFill.style.width = '0%';
-  const vPill = document.getElementById('vision-state-pill');
-  vPill.textContent = 'SLEEPING';
-  vPill.classList.remove('active');
-  document.getElementById('island-cam-dot').classList.remove('cam-active');
-  document.getElementById('cam-timer-lbl').textContent = 'Standby (Saves Battery)';
-  document.getElementById('dev-cam-status').textContent = 'Gated Standby • 468 Landmarks';
+  appState.verifyUntil = 0;
+  if (typeof camsourceTick === 'function') camsourceTick();
 
   // 2. Disconnect phone hardware sensors (IMU + GPS)
   window.removeEventListener('devicemotion', handleDeviceMotion);
@@ -96,7 +85,8 @@ function handleArrivedSafely() {
 // Eye closures shorter than this are treated as normal blinks: they don't reset
 // the 7 s verification timer and don't trigger an alert. Longer closures do.
 const CAMERA_CONFIG = {
-  blinkToleranceSec: 0.5
+  blinkToleranceSec: 0.5,
+  lookAwaySec: 2.0              // eyes off the road this long counts (mirror checks are shorter)
 };
 
 const UFAS_CONFIG = {
@@ -188,7 +178,10 @@ function applyCameraAlertPenalty(sourceCode, reasonText = '') {
 
 // Slow climb back toward 100 while things are calm
 function recoverUfasCeiling(dt) {
-  if (!appState.sessionActive || appState.visionActive || appState.lockoutActive) return;
+  // The camera watches the whole drive now, so recovery waits for a calm minute instead:
+  // no alarm in progress and no camera alert in the last 60 s.
+  if (!appState.sessionActive || appState.lockoutActive || appState.criticalStateStart) return;
+  if (performance.now() - (appState.lastCameraAlertAt || -1e9) < 60000) return;
   if (appState.drivingAnomalyScore > UFAS_CONFIG.recoveryMaxAnomaly) return;
   if (appState.ufasCeiling >= 100) return;
   appState.ufasCeiling = Math.min(100, appState.ufasCeiling + (UFAS_CONFIG.recoveryPointsPerMin / 60) * dt);

@@ -79,3 +79,15 @@ body.pi-mode #vision-canvas { display: none; }
 .camcal-fill { height: 100%; width: 0; background: var(--ios-blue); transition: width 0.25s ease; }
 .camcal-action { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0 4px; }
 .camcal-action .btn-sensor-overlay { position: static; }
+
+/* One-line camera status on Home (the camera picture only shows in Sensors) */
+.cam-line { font-size: 11px; font-weight: 600; color: var(--ios-subtext); margin: -2px 0 6px; }
+.cam-line.warn { color: #FF9500; }
+
+/* Sensors: Driving Mode and Phone Camera cards */
+.drive-mode-seg { margin: 12px 0 6px; }
+.drive-mode-seg button { padding: 10px 0; font-size: 14px; }
+.phonecam-row { margin: 10px 0 0; padding: 0; background: none; border: 0; box-shadow: none; }
+.phonecam-preview canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.phonecam-err { margin: 6px 2px 0; font-size: 12px; font-weight: 600; color: #FF3B30; text-align: center; }
+#btn-phonecam-preview:disabled { opacity: 0.45; cursor: default; }

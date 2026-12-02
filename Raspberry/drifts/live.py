@@ -1146,7 +1146,9 @@ FONT_DIR = Path(__file__).with_name("static") / "fonts"
 APP_DIR = Path(__file__).with_name("app")     # the phone app (tabs, camera, Garage), served at /app/
 APP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
              ".png": "image/png", ".webp": "image/webp", ".webmanifest": "application/manifest+json",
-             ".json": "application/json", ".md": "text/plain; charset=utf-8"}
+             ".json": "application/json", ".md": "text/plain; charset=utf-8",
+             # the phone-camera face check (vendored MediaPipe runtime and model)
+             ".mjs": "text/javascript", ".wasm": "application/wasm", ".task": "application/octet-stream"}
 ICON_DIR = Path(__file__).with_name("static") / "icons"
 # "Add to Home Screen": the DRIFTS icon and name, full screen like an app
 WEB_MANIFEST = {

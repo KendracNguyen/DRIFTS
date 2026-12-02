@@ -19,75 +19,45 @@ function updateFusionPipeline() {
   pollWheel(now, dt);
   renderWheel();
 
-  // Trigger Stage 2 automatically if Stage 1 anomaly crosses 50% (only while driving)
-  if (appState.sessionActive && appState.drivingAnomalyScore >= 50 && !appState.visionActive) {
+  // Erratic driving (Stage 1 above 50 %) opens a 7 s verification window: the camera is
+  // already watching while driving, so a closed-eye or looking-away episode in that window
+  // (or at any time) counts as a camera alert. Without any camera the sensors' alert counts
+  // by itself (js/vision.js).
+  if (appState.sessionActive && appState.drivingAnomalyScore >= 50 && now > (appState.verifyUntil || 0)) {
     activateStage2Vision(appState.lastAnomalyReason
-      ? `${appState.lastAnomalyReason} — Rolling FaceMesh...`
-      : 'Sensor Threshold Breached! Rolling FaceMesh...',
-      appState.lastAnomalySource || 'S');
+      ? `${appState.lastAnomalyReason}: checking the driver`
+      : 'Erratic driving: checking the driver', appState.lastAnomalySource || 'S');
   }
   appState.lastAnomalyReason = null;
   appState.lastAnomalySource = null;
 
-  // 2. If Stage 2 Vision is active, process face metrics
+  // 2. The driver's face, from whichever camera js/camsource.js picked (Pi first, else phone)
   let isEyesClosed = false;
   let isLookingAway = false;
+  const face = appState.face || { source: 'none', found: false };
+  appState.visionActive = appState.sessionActive && face.source !== 'none';
+  appState.faceDetected = !!face.found;
 
-  if (appState.visionActive) {
-    if (appState.faceDetected) {
-      // A closure only counts once it outlasts a normal blink
-      const rawClosed = appState.ear < 0.21;
-      if (rawClosed) {
-        if (appState.eyesClosedSince === null) appState.eyesClosedSince = now;
-        appState.eyesClosedFor = (now - appState.eyesClosedSince) / 1000;
-      } else {
-        appState.eyesClosedSince = null;
-        appState.eyesClosedFor = 0;
-      }
-      isEyesClosed = appState.eyesClosedFor >= CAMERA_CONFIG.blinkToleranceSec;
-      // Generous pitch/yaw tolerance so natural forward posture never triggers false alarms
-      isLookingAway = Math.abs(appState.yaw) > 28 || Math.abs(appState.pitch) > 25;
-
-      appState.closedFramesWindow.push(rawClosed ? 1 : 0);   // PERCLOS still counts every closed frame
-      if (appState.closedFramesWindow.length > 180) appState.closedFramesWindow.shift();
-      const closedSum = appState.closedFramesWindow.reduce((a, b) => a + b, 0);
-      appState.perclos = Math.round((closedSum / appState.closedFramesWindow.length) * 100);
-    }
-
-    // Run the 7-second driver verification timer while the driver is alert
-    // (blinks shorter than CAMERA_CONFIG.blinkToleranceSec don't pause or reset it)
-    if (!isEyesClosed && !isLookingAway && appState.drivingAnomalyScore < 40) {
-      appState.clearFaceSeconds += dt;
-      const remExact = Math.max(0, appState.cameraCheckDuration - appState.clearFaceSeconds);
-      const rem = Math.max(0, Math.ceil(remExact));
-      const pctRemaining = Math.max(0, (remExact / appState.cameraCheckDuration) * 100);
-      const barFill = document.getElementById('cam-timer-bar-fill');
-      if (barFill) barFill.style.width = `${pctRemaining}%`;
-      const inlineTxt = document.getElementById('cam-timer-inline-txt');
-      if (inlineTxt) inlineTxt.textContent = `${remExact.toFixed(1)}s`;
-
-      document.getElementById('cam-timer-lbl').textContent = `Checking Driver • ${rem}s left`;
-      document.getElementById('vision-state-pill').textContent = `VERIFYING (${rem}s)`;
-
-      if (document.getElementById('chk-autosleep').checked && appState.clearFaceSeconds >= appState.cameraCheckDuration) {
-        dismissStage2ToStandby();
-      }
-    } else {
-      // Reset the 7s countdown if drowsiness or distraction is detected
-      appState.clearFaceSeconds = 0;
-      const barFill = document.getElementById('cam-timer-bar-fill');
-      if (barFill) barFill.style.width = '100%';
-      const inlineTxt = document.getElementById('cam-timer-inline-txt');
-      if (inlineTxt) inlineTxt.textContent = `${appState.cameraCheckDuration.toFixed(1)}s (PAUSED)`;
-      document.getElementById('cam-timer-lbl').textContent = 'Suspicious state locked! Timer paused';
-      document.getElementById('vision-state-pill').textContent = 'ALERT LOCKED';
-    }
+  if (appState.visionActive && face.found) {
+    if (typeof face.ear === 'number') appState.ear = face.ear;
+    appState.yaw = typeof face.yaw === 'number' ? face.yaw : 0;
+    appState.pitch = typeof face.pitch === 'number' ? face.pitch : 0;
+    // A closure only counts once it outlasts a normal blink
+    appState.eyesClosedFor = face.closed ? (face.closedFor || 0) : 0;
+    isEyesClosed = face.closed && appState.eyesClosedFor >= CAMERA_CONFIG.blinkToleranceSec;
+    // Looking away only counts after 2 s (mirror and blind-spot checks are shorter)
+    const away = Math.abs(appState.yaw) > 28 || Math.abs(appState.pitch) > 25;
+    appState.lookAwaySince = away ? (appState.lookAwaySince || now) : null;
+    isLookingAway = away && (now - appState.lookAwaySince) >= CAMERA_CONFIG.lookAwaySec * 1000;
+    appState.perclos = typeof face.perclos === 'number' ? Math.round(face.perclos * 100) : 0;
   } else {
+    appState.eyesClosedFor = 0;
+    appState.lookAwaySince = null;
     appState.perclos = Math.max(0, Math.round(appState.perclos * 0.98));
   }
 
   // 3. Compute Unified Fusion Alertness Score
-  const gazePenalty = isLookingAway ? 75 : (appState.visionActive ? Math.min(35, Math.abs(appState.yaw) * 0.9) : 0);
+  const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found ? Math.min(35, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
   const eyePenalty = isEyesClosed ? 85 : appState.perclos;
   const sensorPenalty = Math.round(appState.drivingAnomalyScore);
 
@@ -108,10 +78,6 @@ function updateFusionPipeline() {
   anomEl.textContent = `${Math.round(appState.drivingAnomalyScore)}%`;
   anomEl.style.color = appState.drivingAnomalyScore >= 50 ? '#FF3B30' : '#34C759';
 
-  document.getElementById('hud-ear').textContent = appState.ear.toFixed(2);
-  document.getElementById('hud-ear').style.color = isEyesClosed ? '#FF453A' : (appState.eyesClosedFor > 0 ? '#FF9F0A' : '#30D158');
-  document.getElementById('hud-perclos').textContent = `${appState.perclos}%`;
-  document.getElementById('hud-pose').textContent = `${Math.round(appState.yaw)}° / ${Math.round(appState.pitch)}°`;
 
   // Update Gauge & Status
   let color = '#34C759';
@@ -124,6 +90,13 @@ function updateFusionPipeline() {
     // 1-second delay before activating the audio buzzer
     if (!appState.criticalStateStart) {
       appState.criticalStateStart = now;
+      // A face-verified episode is a camera alert (lowers the UFAS ceiling), at most one per 15 s
+      if (appState.sessionActive && (isEyesClosed || isLookingAway) && now - (appState.lastCameraAlertAt || -1e9) > 15000) {
+        appState.lastCameraAlertAt = now;
+        const why = isEyesClosed ? `Eyes closed ${appState.eyesClosedFor.toFixed(1)} s` : 'Looking away from the road';
+        applyCameraAlertPenalty(now < (appState.verifyUntil || 0) ? appState.verifySource || 'S' : 'C',
+                                `${why} (${face.source === 'pi' ? 'Pi camera' : 'phone camera'})`);
+      }
       if (isEyesClosed) tripEvent('eyes', `Eyes closed longer than a blink (${appState.eyesClosedFor.toFixed(1)} s). Seat vibration on, buzzer after 1 s.`);
       else if (isLookingAway) tripEvent('distract', `Driver looking away from the road (yaw ${Math.round(appState.yaw)}°, pitch ${Math.round(appState.pitch)}°).`);
     }
@@ -136,7 +109,7 @@ function updateFusionPipeline() {
   } else if (appState.drivingAnomalyScore >= 50 || appState.liveScore < 70) {
     appState.criticalStateStart = null;
     color = '#FF9500';
-    statusLabel = 'Stage 2 Active • Checking Face...';
+    statusLabel = 'Erratic driving • Checking the driver';
     setInterventionState('seat', true);
     setInterventionState('audio', false);
   } else {
@@ -146,9 +119,9 @@ function updateFusionPipeline() {
     if (!appState.sessionActive) {
       color = '#8E8E93';
       statusLabel = 'Not Driving • Tap Start Driving';
-    } else if (appState.visionActive) {
+    } else if (appState.visionActive && !face.found) {
       color = '#FF9500';
-      statusLabel = 'Camera Check • Verifying Driver';
+      statusLabel = 'Driving • Camera can\'t see your face';
     } else if (appState.alertnessScore < 100) {
       color = appState.alertnessScore >= 75 ? '#34C759' : appState.alertnessScore >= 50 ? '#FF9500' : '#FF3B30';
       statusLabel = `Recovering • ${appState.cameraAlerts} camera alert${appState.cameraAlerts === 1 ? '' : 's'}`;

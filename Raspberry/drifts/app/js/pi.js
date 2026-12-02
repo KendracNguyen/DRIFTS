@@ -1,7 +1,7 @@
-// Pi mode: when this app is served by the DRIFTS Pi (drifts.live, at /app/), use the Pi's
-// camera instead of the phone's, and show the raw face data the Pi measures next to the
-// raw driving data from the Logitech G29 wheel (read in this browser by js/wheel.js).
-// Away from the Pi (e.g. GitHub Pages) nothing changes: the phone camera + MediaPipe run as before.
+// The DRIFTS Pi link: finds the Pi (the page's own server, or the address set in the Android
+// app), polls its /status.json, and shows the raw face data it measures next to the G29
+// wheel's raw driving data. Whether the Pi camera or the phone camera watches the driver is
+// decided in js/camsource.js (the Pi first). Without a Pi the app runs on the phone alone.
 
 const PI = { on: false, st: null, img: null, timer: null, fails: 0 };
 const PI_STATUS = '/status.json', PI_STREAM = '/stream.mjpg';
@@ -49,65 +49,28 @@ async function initPiMode() {
   }
   if (!(await piDetect())) {
     piRenderRaw();
-    if (IS_NATIVE_APP) setTimeout(initPiMode, 5000);   // the app opened before the Pi was up: keep looking
+    setTimeout(initPiMode, 5000);                  // no Pi yet (or the app opened first): keep looking
     return;
   }
   PI.on = true;
-  // Camera: an <img> of the Pi's MJPEG stream replaces the phone camera canvas.
-  const vp = document.querySelector('.vision-viewport');
-  PI.img = document.createElement('img');
-  PI.img.id = 'pi-stream';
-  PI.img.alt = 'DRIFTS camera (Raspberry Pi)';
-  vp.insertBefore(PI.img, vp.firstChild);
   document.body.classList.add('pi-mode');
-  const cam = document.getElementById('dev-cam-status');
-  if (cam) cam.textContent = 'Raspberry Pi camera • 478 face points';
-  logEvent('[PI] Connected to the DRIFTS module: camera and face data come from the Raspberry Pi.');
+  logEvent('[PI] Connected to the DRIFTS module.');
   piPoll();
 }
 
-// The phone-camera functions in js/vision.js, swapped for the Pi stream in Pi mode.
-const _phoneStart = startRealWebcam, _phoneStop = stopRealWebcam;
-startRealWebcam = async function () {
-  if (!PI.on) return _phoneStart();
-  PI.img.src = piUrl(PI_STREAM) + '?t=' + Date.now();      // the Pi only encodes frames while this is open
-  appState.webcamRunning = true;
-  document.getElementById('dev-cam-status').textContent = 'Raspberry Pi camera live';
-};
-stopRealWebcam = function () {
-  if (!PI.on) return _phoneStop();
-  if (PI.img) PI.img.removeAttribute('src');          // closes the stream
-  appState.webcamRunning = false;
-  appState.faceDetected = false;
-};
-
 async function piPoll() {
   try {
-    const r = await fetch(piUrl(PI_STATUS), { cache: 'no-store' });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 2000);
+    const r = await fetch(piUrl(PI_STATUS), { cache: 'no-store', signal: ctl.signal });
+    clearTimeout(timer);
     PI.st = await r.json();
+    if (PI.fails >= 3) logEvent('[PI] The DRIFTS module is back.');
     PI.fails = 0;
-    piApply(PI.st);
   } catch (e) {
     if (++PI.fails === 3) logEvent('[PI] Lost the DRIFTS module. Retrying…', 'warn');
   }
-  PI.timer = setTimeout(piPoll, 250);
-}
-
-// Feed the Pi's measurements into the same fields the phone camera used, so the
-// 7 s verification timer, PERCLOS and alarms in js/fusion.js work unchanged.
-function piApply(st) {
-  const f = st.face || {};
-  if (appState.visionActive) {
-    appState.faceDetected = !!f.found;
-    if (f.found) {
-      if (typeof f.ear === 'number') appState.ear = f.ear;
-      const pose = st.pose || {};
-      const yaw = pose.calibrated && typeof pose.yaw === 'number' ? pose.yaw : f.yaw;
-      const pitch = pose.calibrated && typeof pose.pitch === 'number' ? pose.pitch : f.pitch;
-      if (typeof yaw === 'number') appState.yaw = yaw;
-      if (typeof pitch === 'number') appState.pitch = pitch;
-    }
-  }
+  PI.timer = setTimeout(piPoll, PI.fails >= 3 ? 2000 : 250);   // offline: retry every 2 s
 }
 
 // ---------------------------------------------------------------- raw data card
@@ -122,7 +85,7 @@ function setRaw(id, text, warn) {
 function piRenderRaw() {
   const st = PI.st || {}, f = st.face || {}, esp = st.esp || {};
   const src = document.getElementById('raw-face-src');
-  if (src) src.textContent = PI.on ? `Raspberry Pi camera • ${fmt((st.eye || {}).fps, 1)} fps` : 'Pi not connected';
+  if (src) src.textContent = typeof camsourceLabel === 'function' ? camsourceLabel() : '--';
   setRaw('raw-ear', fmt(f.ear, 2), f.ear != null && f.ear < 0.21);
   setRaw('raw-mar', fmt(f.mar, 2), !!f.yawning);
   setRaw('raw-yaw', fmt(f.yaw, 0, '°'), Math.abs(f.yaw || 0) > 28);
@@ -162,57 +125,74 @@ function piRenderRaw() {
 // as RIG:<n>. The ESP32 then uses the LOWER of its normal alert score and the rig score, so
 // erratic driving in the simulator escalates the alert levels by itself.
 // Car mode: nothing is sent; the ESP32 scores driving from the car (OBD-II + motion) as always.
+const RIG_KEY = 'drifts-drive-mode';
 const RIG = { on: false, sent: 0, synced: false };
+try { RIG.on = localStorage.getItem(RIG_KEY) === 'rig'; } catch (e) {}
 const RIG_EVENT_NAMES = { swerve: 'SWERVE', correction: 'JERK', brake: 'BRAKE', erratic: 'WEAVE' };
 
+function piOnline() { return PI.on && PI.fails < 3; }
 function rigScore() { return Math.max(0, Math.min(100, Math.round(100 - (appState.drivingAnomalyScore || 0)))); }
 
 function rigPost(q) {
   return fetch(piUrl('/drive?' + q), { method: 'POST' }).then(r => {
-    if (r.status === 409 && RIG.on) setRigMode(true, true);      // the Pi restarted in car mode: rejoin
+    if (r.status === 409 && RIG.on) rigPushMode();               // the Pi restarted in car mode: rejoin
     return r.ok;
   }).catch(() => false);
 }
 
-async function setRigMode(on, quiet) {
-  if (!PI.on) return;
+// Tell the Pi (and through it the ESP32) which mode the app is in
+async function rigPushMode() {
+  if (!piOnline()) return false;
   try {
-    const r = await fetch(piUrl('/rig?on=' + (on ? 1 : 0)), { method: 'POST' });
-    if (!r.ok) { logEvent(`[RIG] The Pi refused the mode change (${r.status}).`, 'warn'); return; }
-  } catch (e) { logEvent('[RIG] Could not reach the Pi.', 'warn'); return; }
-  RIG.on = on;
-  if (!quiet) logEvent(on ? '[RIG] Rig mode: G29 driving can raise the alert levels by itself.'
-                          : '[RIG] Car mode: driving score from the car (OBD-II + motion).');
+    const r = await fetch(piUrl('/rig?on=' + (RIG.on ? 1 : 0)), { method: 'POST' });
+    if (!r.ok) logEvent(`[RIG] The Pi refused the mode change (${r.status}).`, 'warn');
+    return r.ok;
+  } catch (e) { logEvent('[RIG] Could not reach the Pi.', 'warn'); return false; }
+}
+
+// Sensors -> Driving Mode. Works with or without the Pi; remembered on this phone.
+async function setRigMode(on, quiet) {
+  RIG.on = !!on;
+  try { localStorage.setItem(RIG_KEY, RIG.on ? 'rig' : 'car'); } catch (e) {}
+  if (!quiet) logEvent(RIG.on ? '[RIG] Rig mode: the G29 wheel scores the driving (phone motion ignored).'
+                              : '[RIG] Car mode: the car and phone sensors score the driving.');
   rigRender();
+  await rigPushMode();
 }
 
 function rigWheelEvent(type) {                     // called by fireWheelEvent in js/wheel.js
-  if (!PI.on || !RIG.on || !appState.wheelBound) return;
+  if (!piOnline() || !RIG.on || !appState.wheelBound) return;
   const evt = RIG_EVENT_NAMES[type];
   rigPost(`score=${rigScore()}` + (evt ? `&evt=${evt}` : ''));
   RIG.sent = Date.now();
 }
 
 function rigTick() {
-  if (!PI.on || !RIG.on || !appState.wheelBound) return;
+  if (!piOnline() || !RIG.on || !appState.wheelBound) return;
   if (Date.now() - RIG.sent < 900) return;
   RIG.sent = Date.now();
   rigPost(`score=${rigScore()}`);
 }
 
 function rigRender() {
-  if (!RIG.synced && PI.st && PI.st.drive_mode) {   // first status: pick up the Pi's current mode
+  // When the Pi first answers, it takes the mode chosen in the app
+  if (piOnline() && PI.st && !RIG.synced) {
     RIG.synced = true;
-    RIG.on = PI.st.drive_mode.mode === 'rig';
+    if (PI.st.drive_mode && (PI.st.drive_mode.mode === 'rig') !== RIG.on) rigPushMode();
   }
-  const box = document.getElementById('rig-mode');
-  if (box) box.hidden = !PI.on;
+  if (!piOnline()) RIG.synced = false;
   document.getElementById('mode-car')?.classList.toggle('on', !RIG.on);
   document.getElementById('mode-rig')?.classList.toggle('on', RIG.on);
+  const pill = document.getElementById('drive-mode-pill');
+  if (pill) pill.textContent = RIG.on ? 'Rig mode' : 'Car mode';
+  const lbl = document.getElementById('drive-mode-src');
+  if (lbl) lbl.textContent = piOnline() ? 'Synced with the Pi' : 'This phone';
   const note = document.getElementById('rig-note');
-  if (note) note.textContent = !RIG.on ? 'Car mode: driving score from the car (OBD-II + motion).'
-    : appState.wheelBound ? `Rig mode: sending G29 driving score ${rigScore()} to the DRIFTS module.`
-    : 'Rig mode: link the G29 wheel to send its driving score.';
+  if (note) note.textContent = !RIG.on
+    ? 'Car mode: the car scores the driving (OBD-II and motion through the DRIFTS module, or this phone\'s motion sensors without it).'
+    : !appState.wheelBound ? 'Rig mode: link the G29 wheel (Stage 1b) to score the driving.'
+    : piOnline() ? `Rig mode: G29 driving score ${rigScore()}, sent to the DRIFTS module.`
+    : `Rig mode: G29 driving score ${rigScore()} (this phone only: the Pi is offline).`;
   const esp = (PI.st && PI.st.esp) || {};
   const linked = esp.link && esp.link !== 'disconnected';
   setRaw('raw-mode', linked && esp.mode ? (esp.mode === 'rig' ? 'Rig' : 'Car') : '--');
@@ -222,7 +202,7 @@ function rigRender() {
 
 // ---- The LCD's light / dark screens (Profile). The Pi's /status.json says which is on.
 async function setLcdTheme(mode) {
-  if (!PI.on) return;
+  if (!piOnline()) return;
   try {
     const r = await fetch(piUrl('/lcd_theme?mode=' + mode), { method: 'POST' });
     if (!r.ok) { logEvent(`[LCD] The Pi refused the screen change (${r.status}).`, 'warn'); lcdRender(); return; }
@@ -234,7 +214,7 @@ async function setLcdTheme(mode) {
 }
 
 function lcdRender() {
-  const theme = PI.on && PI.st ? PI.st.lcd_theme : null;
+  const theme = piOnline() && PI.st ? PI.st.lcd_theme : null;
   const row = document.getElementById('row-lcd-theme');
   if (row) row.hidden = !theme;                       // no Pi, or the Pi runs without the LCD
   const chk = document.getElementById('chk-lcd-dark');
