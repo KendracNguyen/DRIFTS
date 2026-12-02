@@ -139,3 +139,16 @@ body.hosted .pi-only { display: none !important; }
 #home-cal-hint { font-weight: 700; }
 #home-cal-hint.ok { color: #7CE29A; }
 #home-cal-hint.bad { color: #FF8A80; }
+
+/* Home score lines (Driving / Face / Motion) with "More", and their signal panels (js/signals.js) */
+.sig-row .bar-label { width: 50px; }
+.sig-more { flex-shrink: 0; border: 0; background: none; padding: 2px 0 2px 4px; font: inherit; font-size: 11.5px;
+  font-weight: 700; color: var(--ios-blue); cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
+.sig-more span { display: inline-block; font-size: 14px; line-height: 1; transition: transform 0.2s ease; }
+.sig-more.open span { transform: rotate(90deg); }
+.sig-panel { margin-top: -4px; }
+.sig-panel .raw-grid { margin-bottom: 8px; }
+.sig-panel .tele-val { white-space: pre-line; line-height: 1.25; }
+.sig-sub { font-size: 9.5px; color: var(--ios-subtext); margin-top: 2px; min-height: 11px; }
+.sig-note { font-size: 11.5px; color: var(--ios-subtext); line-height: 1.4; margin: 2px 2px 4px; }
+.sig-note:empty { display: none; }

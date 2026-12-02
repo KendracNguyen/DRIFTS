@@ -4,6 +4,7 @@
 // MAIN SENSOR-TO-VISION FUSION LOOP
 // ============================================================================
 let lastTick = performance.now();
+const SCORE_WEIGHTS = { eyes: 0.45, gaze: 0.25, driving: 0.291, motion: 0.009 };   // sums to 1
 
 function updateFusionPipeline() {
   const now = performance.now();
@@ -13,6 +14,7 @@ function updateFusionPipeline() {
   // 1. Update Stage 1 Sensor Telemetry (phone IMU events arrive via handleDeviceMotion)
   if (appState.hardwareSensorsBound || appState.wheelBound || appState.atsConnected) {
     appState.drivingAnomalyScore = Math.max(0, appState.drivingAnomalyScore - appState.anomalyDecayRate);
+    appState.motionAnomalyScore = Math.max(0, appState.motionAnomalyScore - appState.anomalyDecayRate);
   }
 
   // 1b. Poll the G29 wheel and pedals (adds anomaly impulses on swerves, drift-and-jerk, panic brakes)
@@ -59,9 +61,13 @@ function updateFusionPipeline() {
   // 3. Compute Unified Fusion Alertness Score
   const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found ? Math.min(35, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
   const eyePenalty = isEyesClosed ? 85 : appState.perclos;
-  const sensorPenalty = Math.round(appState.drivingAnomalyScore);
+  const sensorPenalty = Math.round(appState.drivingAnomalyScore);        // G29 wheel / ATS / car
+  const motionPenalty = Math.round(appState.motionAnomalyScore);         // the phone's own motion sensors
 
-  const fatigueIndex = (0.45 * eyePenalty) + (0.30 * sensorPenalty) + (0.25 * gazePenalty);
+  // Face 70 % (eyes 45 + gaze 25), driving 29.1 %, phone motion 0.9 %: the phone moves in its
+  // mount or a hand for reasons that aren't driving, so it is measured but barely counts.
+  const fatigueIndex = (SCORE_WEIGHTS.eyes * eyePenalty) + (SCORE_WEIGHTS.driving * sensorPenalty) +
+                       (SCORE_WEIGHTS.motion * motionPenalty) + (SCORE_WEIGHTS.gaze * gazePenalty);
   appState.liveScore = Math.max(0, Math.min(100, Math.round(100 - fatigueIndex)));
 
   // UFAS shown to the driver: capped by the session ceiling, which only climbs back slowly
@@ -75,8 +81,8 @@ function updateFusionPipeline() {
   document.getElementById('tele-gforce').textContent = `${appState.accelG.toFixed(2)}g`;
   document.getElementById('tele-gyro').textContent = `${appState.gyroRate.toFixed(1)}°/s`;
   const anomEl = document.getElementById('tele-anomaly');
-  anomEl.textContent = `${Math.round(appState.drivingAnomalyScore)}%`;
-  anomEl.style.color = appState.drivingAnomalyScore >= 50 ? '#FF3B30' : '#34C759';
+  anomEl.textContent = `${Math.round(appState.motionAnomalyScore)}%`;     // the phone sensors' card
+  anomEl.style.color = appState.motionAnomalyScore >= 50 ? '#FF3B30' : '#34C759';
 
 
   // Update Gauge & Status
@@ -140,12 +146,13 @@ function updateFusionPipeline() {
   statusEl.textContent = statusLabel;
   statusEl.style.color = color;
 
-  document.getElementById('bar-steer').style.width = `${sensorPenalty}%`;
-  document.getElementById('bar-steer').style.background = color;
-  document.getElementById('bar-eyes').style.width = `${eyePenalty}%`;
-  document.getElementById('bar-eyes').style.background = color;
-  document.getElementById('bar-gaze').style.width = `${gazePenalty}%`;
-  document.getElementById('bar-gaze').style.background = color;
+  // The three score lines (Home): how much each group is pulling the score down right now
+  const facePenalty = (SCORE_WEIGHTS.eyes * eyePenalty + SCORE_WEIGHTS.gaze * gazePenalty) / (SCORE_WEIGHTS.eyes + SCORE_WEIGHTS.gaze);
+  for (const [id, v] of [['bar-driving', sensorPenalty], ['bar-face', facePenalty], ['bar-motion', motionPenalty]]) {
+    const el = document.getElementById(id);
+    if (el) { el.style.width = `${Math.round(v)}%`; el.style.background = color; }
+  }
+  appState.penalties = { driving: sensorPenalty, face: facePenalty, eyes: eyePenalty, gaze: gazePenalty, motion: motionPenalty };
 
   // 5. Mirror state to the Bluetooth module (only sends on change / once per second)
   bleSyncState(now);

@@ -46,7 +46,6 @@ async function piDetect() {
 async function initPiMode() {
   if (HOSTED_WEB) {
     document.body.classList.add('hosted');
-    piRenderRaw();
     return;                                        // no Pi from an https page: phone only
   }
   if (IS_NATIVE_APP) {
@@ -56,7 +55,6 @@ async function initPiMode() {
     if (inp) inp.value = piAddress();
   }
   if (!(await piDetect())) {
-    piRenderRaw();
     setTimeout(initPiMode, 5000);                  // no Pi yet (or the app opened first): keep looking
     return;
   }
@@ -98,42 +96,6 @@ function setRaw(id, text, warn) {
   el.classList.toggle('raw-warn', !!warn);
 }
 
-function piRenderRaw() {
-  const st = PI.st || {}, f = st.face || {}, esp = st.esp || {};
-  const src = document.getElementById('raw-face-src');
-  if (src) src.textContent = typeof camsourceLabel === 'function' ? camsourceLabel() : '--';
-  setRaw('raw-ear', fmt(f.ear, 2), f.ear != null && f.ear < 0.21);
-  setRaw('raw-mar', fmt(f.mar, 2), !!f.yawning);
-  setRaw('raw-yaw', fmt(f.yaw, 0, '°'), Math.abs(f.yaw || 0) > 28);
-  setRaw('raw-pitch', fmt(f.pitch, 0, '°'), Math.abs(f.pitch || 0) > 25);
-  setRaw('raw-roll', fmt(f.roll, 0, '°'));
-  setRaw('raw-gaze', f.gaze_x == null ? '--' : (f.gaze_off ? 'Off road' : 'On road'), !!f.gaze_off);
-  setRaw('raw-blink', fmt(f.blink_rate, 0, '/min'));
-  setRaw('raw-perclos', typeof f.perclos === 'number' ? fmt(f.perclos * 100, 0, '%') : '--', (f.perclos || 0) > 0.15);
-  setRaw('raw-eyes', f.found ? (f.eye_state || '--') : 'No face', f.eye_state === 'closed');
-  setRaw('raw-yawns', fmt(f.yawns, 0));
-  setRaw('raw-nods', fmt(f.nods, 0));
-  setRaw('raw-facescore', fmt(f.face_score, 0), (f.face_score || 100) < 50);
-
-  const wheelOn = appState.wheelBound;
-  const wsrc = document.getElementById('raw-wheel-src');
-  if (wsrc) wsrc.textContent = wheelOn ? 'Logitech G29 • live' : 'Wheel not linked';
-  document.getElementById('raw-wheel-link')?.toggleAttribute('hidden', wheelOn);
-  setRaw('raw-steer', wheelOn ? fmt(appState.steerDeg, 0, '°') : '--');
-  setRaw('raw-rate', wheelOn ? fmt(appState.steerRate, 0, '°/s') : '--', wheelOn && appState.steerRate > WHEEL_CONFIG.swerveRateDegPerSec);
-  setRaw('raw-throttle', wheelOn ? fmt(appState.throttle * 100, 0, '%') : '--');
-  setRaw('raw-brake', wheelOn ? fmt(appState.brake * 100, 0, '%') : '--', wheelOn && appState.brake >= WHEEL_CONFIG.hardBrakeLevel);
-  setRaw('raw-reversals', wheelOn ? fmt(appState.steerReversalsPerMin, 0, '/min') : '--', wheelOn && appState.steerReversalsPerMin > WHEEL_CONFIG.erraticReversalsPerMin);
-  setRaw('raw-still', wheelOn ? fmt(appState.steerStillSeconds, 1, ' s') : '--', wheelOn && appState.steerStillSeconds >= WHEEL_CONFIG.stillSeconds);
-
-  const car = document.getElementById('raw-car');
-  if (car) car.hidden = !PI.on;
-  const linked = esp.link && esp.link !== 'disconnected';
-  setRaw('raw-score', linked ? fmt(esp.score, 0) : '--', linked && esp.score < 50);
-  setRaw('raw-level', linked ? (esp.lvl || '--') : 'Not linked');
-  setRaw('raw-speed', linked ? fmt(esp.spd, 0, ' km/h') : '--');
-  setRaw('raw-rpm', linked ? fmt(esp.rpm, 0) : '--');
-}
 
 // ---- Rig mode (symposium driving rig) vs Car mode (default) ----
 // Rig mode: this browser turns the G29 into a driving score (100 = smooth, from js/wheel.js's
@@ -240,7 +202,6 @@ function lcdRender() {
                                                : 'Dark mode on the DRIFTS onboard LCD screen';
 }
 
-setInterval(piRenderRaw, 200);
 setInterval(lcdRender, 1000);
 setInterval(() => { rigTick(); rigRender(); }, 250);
 initPiMode();

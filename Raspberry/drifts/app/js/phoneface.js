@@ -100,7 +100,10 @@ function phonefaceStop() {
 
 function phonefaceReset() {
   Object.assign(PHONEFACE, { ears: [], samples: [], blinks: [], closed: false, closedSince: null,
-                             yawN: [], pitchN: [], neutralYaw: null, neutralPitch: null, m: null });
+                             yawN: [], pitchN: [], neutralYaw: null, neutralPitch: null, m: null,
+                             yawn: { open: false, since: null, counted: false, events: [] },
+                             nod: { downSince: null, nods: [] }, gaze0: null, gazeSamples: [],
+                             gazeOffSince: null, rollN: [], neutralRoll: null });
 }
 
 // ---------------------------------------------------------------- per frame
@@ -200,12 +203,93 @@ function phonefaceMetrics(r, w, h, t) {
     yaw = pfNeutral(P.yawN, 'neutralYaw', t, y);
     pitch = pfNeutral(P.pitchN, 'neutralPitch', t, p);
   }
+  // ---- per eye (the driver's left / right): EAR openness and the model's own blink score
+  const eyeOpen = (e) => { if (e === null || !ready) return null;
+    const s = P.ears.map(x => x[1]).sort((a, b) => a - b);
+    const open = Math.max(0.15, s[Math.floor(0.85 * (s.length - 1))]), lo = 0.35 * open;
+    return Math.max(0, Math.min(1, (e - lo) / (open - lo))); };
+  const bsOf = (n) => { const c = bs && bs.categories.find(x => x.categoryName === n); return c ? c.score : null; };
+  // MediaPipe's "Left" is the person's left; the PF_EAR_L points are the driver's left eye too
+  const shutL = (bsOf('eyeBlinkLeft') ?? 0) >= 0.5 || (eyeOpen(el) !== null && eyeOpen(el) < 0.3);
+  const shutR = (bsOf('eyeBlinkRight') ?? 0) >= 0.5 || (eyeOpen(er) !== null && eyeOpen(er) < 0.3);
+  // ---- mouth: MAR and yawns (drifts/mouth.py: open > 0.50 for 1.5 s, closes below 0.35)
+  const dist = (a, b) => Math.hypot((lm[a].x - lm[b].x) * w, (lm[a].y - lm[b].y) * h);
+  const mw = dist(78, 308);
+  const mar = mw > 1e-6 ? (dist(13, 14) + dist(82, 87) + dist(312, 317)) / (3 * mw) : null;
+  const Y = P.yawn;
+  while (Y.events.length && t - Y.events[0] > 600) Y.events.shift();
+  if (mar !== null) {
+    if (!Y.open && mar > 0.50) Object.assign(Y, { open: true, since: t, counted: false });
+    else if (Y.open && mar < 0.35) { Y.open = false; Y.since = null; }
+    if (Y.open && !Y.counted && t - Y.since >= 1.5) { Y.counted = true; Y.events.push(t); }
+  }
+  const yawning = Y.open && Y.counted;
+  // ---- nods and droop (facesignals.NodTracker: drop >= 12 deg, back within 0.25-3 s)
+  const N = P.nod;
+  while (N.nods.length && t - N.nods[0] > 60) N.nods.shift();
+  if (typeof pitch === 'number') {
+    if (N.downSince === null && pitch >= 12) N.downSince = t;
+    else if (N.downSince !== null && pitch <= 6) {
+      const d = t - N.downSince;
+      if (d >= 0.25 && d <= 3) N.nods.push(t);
+      N.downSince = null;
+    }
+  }
+  const droopS = N.downSince !== null && t - N.downSince > 2 ? t - N.downSince : 0;
+  // ---- gaze: irises between the eye corners (facesignals.iris_offset), against this driver's own
+  let gaze = null;
+  if (lm.length > 473) {
+    const vals = [];
+    for (const [[a, b], ir] of [[[33, 133], 468], [[362, 263], 473]]) {
+      const ex = lm[b].x - lm[a].x, ey = lm[b].y - lm[a].y, n2 = ex * ex + ey * ey;
+      if (n2 < 1e-9) continue;
+      const tt = ((lm[ir].x - lm[a].x) * ex + (lm[ir].y - lm[a].y) * ey) / n2;
+      vals.push((tt - 0.5) * (ex > 0 ? 1 : -1));
+    }
+    if (vals.length) {
+      const raw = vals.reduce((x, y) => x + y, 0) / vals.length;
+      if (P.gaze0 === null && !P.closed) {
+        P.gazeSamples.push(raw);
+        if (P.gazeSamples.length >= 30) { const s = P.gazeSamples.slice().sort((x, y) => x - y); P.gaze0 = s[15]; }
+      }
+      gaze = raw - (P.gaze0 ?? raw);
+    }
+  }
+  const gazeOff = P.closed || (gaze !== null && Math.abs(gaze) > 0.16);
+  P.gazeOffSince = gazeOff ? (P.gazeOffSince ?? t) : null;
+  const gazeOffS = P.gazeOffSince === null ? 0 : t - P.gazeOffSince;
+  const rollRel = typeof roll === 'number' ? pfNeutral(P.rollN, 'neutralRoll', t, roll) : null;
+  const perclosV = span >= 10 ? P.samples.reduce((a, x) => a + x[1], 0) / P.samples.length : null;
+  const blinkRate = span >= 10 ? P.blinks.length * 60 / Math.min(PF_WINDOW_S, span) : null;
+  const faceScore = pfFaceScore({ perclos: perclosV, closedFor: P.closed ? t - P.closedSince : 0, gazeOffS,
+                                  yawRel: yaw, rollRel, nods: N.nods.length, droopS, mar, yawns: Y.events.length, yawning });
   return {
+    eyeL: shutL ? 'closed' : 'open', eyeR: shutR ? 'closed' : 'open', mar, yawning, yawns: Y.events.length,
+    nods: N.nods.length, droopS, gaze, gazeOff, gazeOffS, faceScore,
     found: true, t, fps: P.fps, ear, openness, blink,
     closed: P.closed, closedFor: P.closed ? t - P.closedSince : 0,
     perclos, blinkRate: span >= 10 ? P.blinks.length * 60 / Math.min(PF_WINDOW_S, span) : null,
     yaw, pitch, roll, rawYaw, rawPitch, landmarks: lm, fit: pfFaceHint(lm),
   };
+}
+
+// The Pi's face score (facesignals.drowsy_parts + composite, normal weights): 100 = alert
+const PF_WEIGHTS = { ear: 0.30, blink: 0.15, gaze: 0.10, yaw: 0.05, pitch: 0.15, roll: 0.05, mar: 0.05, yawn: 0.15 };
+function pfFaceScore(g) {
+  const c = (v) => Math.max(0, Math.min(1, v));
+  const parts = {
+    ear: g.perclos === null ? null : c(g.perclos / 0.30),
+    blink: c((g.closedFor || 0) / 2.0),
+    gaze: c((g.gazeOffS || 0) / 3.0),
+    yaw: typeof g.yawRel === 'number' ? c((Math.abs(g.yawRel) - 15) / 25) : null,
+    roll: typeof g.rollRel === 'number' ? c((Math.abs(g.rollRel) - 10) / 20) : null,
+    pitch: c((g.nods || 0) / 3 + (g.droopS || 0) / 3),
+    mar: g.mar === null ? null : c((g.mar - 0.3) / 0.4),
+    yawn: g.yawning ? Math.max(0.6, c(g.yawns / 3)) : c(g.yawns / 3),
+  };
+  let wsum = 0, sum = 0;
+  for (const [k, v] of Object.entries(parts)) if (v !== null) { wsum += PF_WEIGHTS[k]; sum += PF_WEIGHTS[k] * v; }
+  return wsum > 0 ? 100 - 100 * sum / wsum : null;
 }
 
 // Is the face in the oval? The same rules as the Pi's LCD check (drifts/startup.py face_hint),

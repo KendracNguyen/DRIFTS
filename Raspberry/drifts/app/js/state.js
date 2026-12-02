@@ -16,7 +16,8 @@ const appState = {
   lastFaceCheckAt: 0,   // last time the camera checked the driver (routine checks count from here)           // when speedMph was last updated (ms); stale after a few seconds
   accelG: 1.00,
   gyroRate: 0.0,
-  drivingAnomalyScore: 0, // 0 - 100 (Triggers Stage 2 when > 50)
+  drivingAnomalyScore: 0, // 0 - 100, from the G29 wheel / ATS / car (opens a camera check above 50)
+  motionAnomalyScore: 0,  // 0 - 100, from the phone's own motion sensors: measured, < 1 % of the score
   anomalyDecayRate: 1.15,
 
   // Stage 2: Face Detection (MediaPipe Live Camera)

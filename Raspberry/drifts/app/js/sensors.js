@@ -102,8 +102,7 @@ function handleDeviceMotion(event) {
     // Require a very sharp whip/swerve (> 145 deg/s) with a gentle multiplier
     if (!rig && yawRate > 145) {
       const dirSpike = Math.min(20, (yawRate - 145) * 0.16);
-      appState.drivingAnomalyScore = Math.min(100, appState.drivingAnomalyScore + dirSpike);
-      appState.lastAnomalySource = 'S';
+      appState.motionAnomalyScore = Math.min(100, appState.motionAnomalyScore + dirSpike);
     }
   }
 
@@ -114,8 +113,7 @@ function handleDeviceMotion(event) {
 
     // Require a heavy impact/jolt (> 1.65g deviation, i.e. > 2.65g total) with smaller gain
     if (!(typeof RIG !== 'undefined' && RIG.on) && gDelta > 1.65) {
-      appState.drivingAnomalyScore = Math.min(100, appState.drivingAnomalyScore + (gDelta - 1.65) * 14);
-      appState.lastAnomalySource = 'S';
+      appState.motionAnomalyScore = Math.min(100, appState.motionAnomalyScore + (gDelta - 1.65) * 14);
     }
   }
 }
