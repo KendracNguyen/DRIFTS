@@ -4,9 +4,16 @@
 // downloads the newest files in the background. Visitors see your changes the
 // NEXT time they open the app. Bump CACHE_VERSION when you add, rename or remove
 // files, so old copies get cleaned out.
-const CACHE_VERSION = 'drifts-v14';
+const CACHE_VERSION = 'drifts-v15';
 const APP_CACHE = `${CACHE_VERSION}-app`;
 const CDN_CACHE = `${CACHE_VERSION}-cdn`;
+
+const ENGINE_FILES = [
+  'vendor/tasks-vision/vision_bundle.mjs',
+  'vendor/tasks-vision/wasm/vision_wasm_internal.js',
+  'vendor/tasks-vision/wasm/vision_wasm_internal.wasm',
+  'models/face_landmarker.task',
+];
 
 const APP_FILES = [
   './',
@@ -52,6 +59,8 @@ const APP_FILES = [
   'js/garage-backup.js',
   'js/pi.js',
   'js/camsource.js',
+  'js/install.js',
+  'manifest-pi.webmanifest',
   'js/safety-notice.js',
   'js/outputs.js',
   'js/camcal.js',
@@ -70,7 +79,12 @@ const CDN_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.co
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(APP_CACHE)
-      .then((cache) => cache.addAll(APP_FILES))
+      .then((cache) => Promise.all([
+        cache.addAll(APP_FILES),
+        // the phone-camera engine and model (~13 MB): cached now so the installed app
+        // checks the driver offline too; a failure here doesn't stop the install
+        cache.addAll(ENGINE_FILES).catch((e) => console.warn('DRIFTS: engine not cached yet', e)),
+      ]))
       .then(() => self.skipWaiting())
   );
 });

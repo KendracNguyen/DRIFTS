@@ -11,6 +11,9 @@ const PI_STATUS = '/status.json', PI_STREAM = '/stream.mjpg';
 const IS_NATIVE_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const PI_ADDR_KEY = 'drifts-pi-address';
 const PI_ADDR_DEFAULT = 'drifts.local:8080';
+// The installed web app (https, e.g. GitHub Pages) can't reach the Pi's plain-http address
+// (browsers block it), so it runs on the phone alone; the Pi has its own page.
+const HOSTED_WEB = !IS_NATIVE_APP && location.protocol === 'https:';
 
 function piAddress() {
   try { return (localStorage.getItem(PI_ADDR_KEY) || '').trim() || PI_ADDR_DEFAULT; } catch (e) { return PI_ADDR_DEFAULT; }
@@ -41,6 +44,11 @@ async function piDetect() {
 }
 
 async function initPiMode() {
+  if (HOSTED_WEB) {
+    document.body.classList.add('hosted');
+    piRenderRaw();
+    return;                                        // no Pi from an https page: phone only
+  }
   if (IS_NATIVE_APP) {
     const row = document.getElementById('row-pi-address');
     if (row) row.hidden = false;
@@ -54,8 +62,16 @@ async function initPiMode() {
   }
   PI.on = true;
   document.body.classList.add('pi-mode');
+  if (!IS_NATIVE_APP) piNameAsPi();
   logEvent('[PI] Connected to the DRIFTS module.');
   piPoll();
+}
+
+// Opened from the Pi itself: install it as "DRIFTS Pi", next to the phone-only "DRIFTS"
+function piNameAsPi() {
+  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', 'DRIFTS Pi');
+  document.querySelector('link[rel="manifest"]')?.setAttribute('href', 'manifest-pi.webmanifest');
+  document.title = 'DRIFTS Pi';
 }
 
 async function piPoll() {
