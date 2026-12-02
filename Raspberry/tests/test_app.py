@@ -18,7 +18,7 @@ def test_app_files_are_served(tmp_path):
         assert code == 200 and r.headers["Content-Type"].startswith("text/html")
         html = r.read().decode()
         assert 'src="js/pi.js"' in html and 'src="js/safety-notice.js"' in html
-        assert "portfolio-wrapper" not in html and 'id="raw-ear"' in html and 'id="raw-steer"' in html
+        assert "portfolio-wrapper" not in html and 'id="sig-eyes"' in html and 'id="sig-steer"' in html   # Home's signal panels
         for f, ctype in (("js/pi.js", "text/javascript"), ("css/brand.css", "text/css"),
                          ("drifts_mark.png", "image/png"), ("manifest.webmanifest", "application/manifest+json")):
             code, r = get(f"{base}/app/{f}")

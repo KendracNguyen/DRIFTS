@@ -130,19 +130,77 @@
           <div class="cam-line" id="cam-line">Camera: --</div>
           <div class="ufas-alert-line" id="ufas-alert-line" style="display:none;">Camera alerts this trip: 0 of 4</div>
           <div class="mono" id="home-collision-line" style="display:none;font-size:10.5px;font-weight:700;color:#8E8E93;margin:-4px 0 6px;">ATS Collision Score 100 • 0 hits</div>
-          <div class="bar-row">
-            <div class="bar-label">Sensors</div>
-            <div class="bar-track"><div class="bar-fill" id="bar-steer" style="width:12%;"></div></div>
+          <!-- How much each group pulls the score down now (empty = fine). See more opens its signals. -->
+          <div class="bar-row sig-row">
+            <div class="bar-label">Driving</div>
+            <div class="bar-track"><div class="bar-fill" id="bar-driving" style="width:0%;"></div></div>
+            <button type="button" class="sig-more" id="sig-more-driving" onclick="toggleSignals('driving')" aria-expanded="false" aria-controls="sig-panel-driving">More<span aria-hidden="true">›</span></button>
           </div>
-          <div class="bar-row">
-            <div class="bar-label">Eyes</div>
-            <div class="bar-track"><div class="bar-fill" id="bar-eyes" style="width:8%;"></div></div>
+          <div class="bar-row sig-row">
+            <div class="bar-label">Face</div>
+            <div class="bar-track"><div class="bar-fill" id="bar-face" style="width:0%;"></div></div>
+            <button type="button" class="sig-more" id="sig-more-face" onclick="toggleSignals('face')" aria-expanded="false" aria-controls="sig-panel-face">More<span aria-hidden="true">›</span></button>
           </div>
-          <div class="bar-row">
-            <div class="bar-label">Gaze</div>
-            <div class="bar-track"><div class="bar-fill" id="bar-gaze" style="width:10%;"></div></div>
+          <div class="bar-row sig-row">
+            <div class="bar-label">Motion</div>
+            <div class="bar-track"><div class="bar-fill" id="bar-motion" style="width:0%;"></div></div>
+            <button type="button" class="sig-more" id="sig-more-motion" onclick="toggleSignals('motion')" aria-expanded="false" aria-controls="sig-panel-motion">More<span aria-hidden="true">›</span></button>
           </div>
         </div>
+      </div>
+
+      <!-- SIGNALS (js/signals.js): one group at a time, under the score; asleep until opened -->
+      <div class="card sig-panel" id="sig-panel-face" hidden>
+        <div class="raw-head"><b>Face</b><span class="raw-src" id="sig-face-src">--</span></div>
+        <div class="raw-grid">
+            <div class="tele-box"><div class="tele-lbl">Eyes</div><div class="tele-val mono" id="sig-eyes">--</div><div class="sig-sub" id="sig-eyes-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Mouth</div><div class="tele-val mono" id="sig-mouth">--</div><div class="sig-sub" id="sig-mouth-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Nose</div><div class="tele-val mono" id="sig-nose">--</div><div class="sig-sub" id="sig-nose-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Gaze</div><div class="tele-val mono" id="sig-gaze">--</div><div class="sig-sub" id="sig-gaze-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Yaw</div><div class="tele-val mono" id="sig-yaw">--</div><div class="sig-sub" id="sig-yaw-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Pitch</div><div class="tele-val mono" id="sig-pitch">--</div><div class="sig-sub" id="sig-pitch-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Roll</div><div class="tele-val mono" id="sig-roll">--</div><div class="sig-sub" id="sig-roll-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">PERCLOS</div><div class="tele-val mono" id="sig-perclos">--</div><div class="sig-sub" id="sig-perclos-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Blinks</div><div class="tele-val mono" id="sig-blinks">--</div><div class="sig-sub" id="sig-blinks-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Yawns</div><div class="tele-val mono" id="sig-yawns">--</div><div class="sig-sub" id="sig-yawns-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Nods</div><div class="tele-val mono" id="sig-nods">--</div><div class="sig-sub" id="sig-nods-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Face score</div><div class="tele-val mono" id="sig-facescore">--</div><div class="sig-sub" id="sig-facescore-sub"></div></div>
+        </div>
+        <div class="sig-note" id="sig-face-note"></div>
+      </div>
+      <div class="card sig-panel" id="sig-panel-driving" hidden>
+        <div class="raw-head"><b>Driving</b><span class="raw-src" id="sig-drv-src">--</span></div>
+        <div class="raw-grid">
+            <div class="tele-box"><div class="tele-lbl">Steer</div><div class="tele-val mono" id="sig-steer">--</div><div class="sig-sub" id="sig-steer-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Steer rate</div><div class="tele-val mono" id="sig-rate">--</div><div class="sig-sub" id="sig-rate-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Throttle</div><div class="tele-val mono" id="sig-throttle">--</div><div class="sig-sub" id="sig-throttle-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Brake</div><div class="tele-val mono" id="sig-brake">--</div><div class="sig-sub" id="sig-brake-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Reversals</div><div class="tele-val mono" id="sig-reversals">--</div><div class="sig-sub" id="sig-reversals-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="sig-still">--</div><div class="sig-sub" id="sig-still-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Driving index</div><div class="tele-val mono" id="sig-drvidx">--</div><div class="sig-sub" id="sig-drvidx-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Mode</div><div class="tele-val mono" id="sig-mode">--</div><div class="sig-sub" id="sig-mode-sub"></div></div>
+        </div>
+        <button class="ble-btn primary raw-link" id="sig-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
+        <div id="sig-module" hidden>
+          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
+          <div class="raw-grid">
+            <div class="tele-box"><div class="tele-lbl">Alert score</div><div class="tele-val mono" id="sig-modscore">--</div><div class="sig-sub" id="sig-modscore-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="sig-level">--</div><div class="sig-sub" id="sig-level-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Speed</div><div class="tele-val mono" id="sig-speed">--</div><div class="sig-sub" id="sig-speed-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">RPM</div><div class="tele-val mono" id="sig-rpm">--</div><div class="sig-sub" id="sig-rpm-sub"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card sig-panel" id="sig-panel-motion" hidden>
+        <div class="raw-head"><b>Motion Sensors</b><span class="raw-src" id="sig-mot-src">Phone</span></div>
+        <div class="raw-grid">
+            <div class="tele-box"><div class="tele-lbl">G-force</div><div class="tele-val mono" id="sig-g">--</div><div class="sig-sub" id="sig-g-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Gyro</div><div class="tele-val mono" id="sig-gyro">--</div><div class="sig-sub" id="sig-gyro-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Motion index</div><div class="tele-val mono" id="sig-motidx">--</div><div class="sig-sub" id="sig-motidx-sub"></div></div>
+            <div class="tele-box"><div class="tele-lbl">Score share</div><div class="tele-val mono" id="sig-share">--</div><div class="sig-sub" id="sig-share-sub"></div></div>
+        </div>
+        <div class="sig-note">The phone's own motion sensors are still measured, but count for under 1 % of the score:
+          in a mount, a pocket or a hand the phone moves for reasons that aren't driving.</div>
       </div>
 
       <!-- STAGE 2: DRIVER CAMERA FEED (ToShare design). Sleeping while parked, watching while
@@ -617,48 +675,6 @@
       </div>
 
 
-      <!-- RAW SENSOR DATA (moved from Home): face from the camera, driving from the G29 wheel (js/pi.js) -->
-      <div class="section-label">Raw Sensor Data</div>
-      <div class="card raw-card">
-        <div class="raw-head"><b>Face</b><span class="raw-src" id="raw-face-src">Pi not connected</span></div>
-        <div class="raw-grid">
-          <div class="tele-box"><div class="tele-lbl">EAR</div><div class="tele-val mono" id="raw-ear">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">MAR</div><div class="tele-val mono" id="raw-mar">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">PERCLOS</div><div class="tele-val mono" id="raw-perclos">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Eyes</div><div class="tele-val mono" id="raw-eyes">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Yaw</div><div class="tele-val mono" id="raw-yaw">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Pitch</div><div class="tele-val mono" id="raw-pitch">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Roll</div><div class="tele-val mono" id="raw-roll">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Gaze</div><div class="tele-val mono" id="raw-gaze">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Blinks</div><div class="tele-val mono" id="raw-blink">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Yawns</div><div class="tele-val mono" id="raw-yawns">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Nods</div><div class="tele-val mono" id="raw-nods">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Face score</div><div class="tele-val mono" id="raw-facescore">--</div></div>
-        </div>
-        <div class="raw-head"><b>Driving</b><span class="raw-src" id="raw-wheel-src">Wheel not linked</span></div>
-        <div class="raw-grid">
-          <div class="tele-box"><div class="tele-lbl">Steer</div><div class="tele-val mono" id="raw-steer">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Steer rate</div><div class="tele-val mono" id="raw-rate">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Throttle</div><div class="tele-val mono" id="raw-throttle">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Brake</div><div class="tele-val mono" id="raw-brake">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Reversals</div><div class="tele-val mono" id="raw-reversals">--</div></div>
-          <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="raw-still">--</div></div>
-        </div>
-        <button class="ble-btn primary raw-link" id="raw-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
-        <div id="raw-car" hidden>
-          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
-          <div class="raw-grid">
-            <div class="tele-box"><div class="tele-lbl">Alert score</div><div class="tele-val mono" id="raw-score">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="raw-level">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Speed</div><div class="tele-val mono" id="raw-speed">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">RPM</div><div class="tele-val mono" id="raw-rpm">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Mode</div><div class="tele-val mono" id="raw-mode">--</div></div>
-            <div class="tele-box"><div class="tele-lbl">Rig score</div><div class="tele-val mono" id="raw-rigscore">--</div></div>
-          </div>
-        </div>
-      </div>
-
-
       <!-- Deep scroll spacer to trigger Easter Egg after scrolling down for a while -->
       <div style="height: 1150px; pointer-events: none;"></div>
       <div id="sensors-easter-egg" style="text-align: center; font-size: 11px; color: #8E8E93; padding: 24px 0 14px; opacity: 0; transition: opacity 0.6s ease; letter-spacing: 0.3px;">
@@ -922,6 +938,7 @@
 <script src="js/safety-notice.js"></script>
 <script src="js/outputs.js"></script>
 <script src="js/camcal.js"></script>
+<script src="js/signals.js"></script>
 <script src="js/profile-name.js"></script>
 </body>
 </html>
