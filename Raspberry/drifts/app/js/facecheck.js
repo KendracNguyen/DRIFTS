@@ -13,6 +13,7 @@ function faceCheckIntervalMs() {
 function runRoutineFaceCheck() {
   const every = faceCheckIntervalMs();
   if (!every || !appState.sessionActive || appState.visionActive || appState.lockoutActive) return;
+  if (appState.face && appState.face.source !== 'none') return;   // a camera already watches the drive
   if (Date.now() - (appState.lastFaceCheckAt || 0) < every) return;
   tripEvent('routine', `Scheduled check (every ${every / 60000} min). Doesn't lower the score.`);
   logEvent('Routine face check: waking the camera for a quick look.');

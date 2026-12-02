@@ -7,7 +7,7 @@ const OUTPUT_TEST_MS = 3000;
 const OUTPUT_LABEL = { buzzer: 'Buzzer', vibration: 'Seat vibration', voice: 'Voice' };
 
 function outputRoute() {
-  return (typeof PI !== 'undefined' && PI.on) ? 'pi' : null;
+  return (typeof PI !== 'undefined' && piOnline()) ? 'pi' : null;
 }
 
 function outputStatus(what, text, color) {

@@ -11,7 +11,7 @@ function updateRealClock() {
 
 // Toggle collapsible camera dropdown
 function toggleCameraDropdown() {
-  document.getElementById('vision-card').classList.toggle('collapsed');
+  document.getElementById('vision-card')?.classList.toggle('collapsed');
 }
 
 // Navigation & Toast Helpers

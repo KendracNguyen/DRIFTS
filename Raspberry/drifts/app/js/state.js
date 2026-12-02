@@ -32,6 +32,9 @@ const appState = {
   closedFramesWindow: [],
   clearFaceSeconds: 0,
   cameraCheckDuration: 7,
+  face: null,                 // the driver's face from the Pi or the phone camera (js/camsource.js)
+  verifyUntil: 0, verifySource: null, verifyReason: null,
+  lookAwaySince: null, lastCameraAlertAt: null,
   eyesClosedSince: null,    // when the current eye closure began (performance.now ms)
   eyesClosedFor: 0,         // seconds the eyes have been closed right now
   cameraWokeAt: null,

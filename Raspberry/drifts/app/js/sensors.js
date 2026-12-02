@@ -72,17 +72,10 @@ async function enableHardwareSensors() {
 
   // 3. Camera permission (camera itself stays off until Stage 2 is triggered)
   const camGranted = await cameraRequest;
-  const camStatus = document.getElementById('dev-cam-status');
-  if (camGranted) {
-    camStatus.textContent = 'Permission Granted • Gated Standby';
-    camStatus.style.color = '#34C759';
-  } else {
-    camStatus.textContent = 'Camera blocked • Allow in browser settings';
-    camStatus.style.color = '#FF9500';
-  }
+  // The camera's state shows on the Phone Camera card (js/camsource.js)
 
   if (camGranted) {
-    showToast('Motion, GPS & camera access granted. Camera stays in standby until needed.');
+    showToast('Motion, GPS & camera access granted.');
     logEvent('Bound smartphone IMU (Accelerometer/Gyro) & GPS sensors. Camera permission granted (standby).');
   } else {
     showToast('Motion & GPS linked, but camera access was denied. Face verification will not work.');
@@ -104,8 +97,10 @@ function handleDeviceMotion(event) {
     );
     appState.gyroRate = yawRate;
 
+    // Rig mode: the phone sits on the desk by the wheel, so its motion isn't driving (js/pi.js)
+    const rig = typeof RIG !== 'undefined' && RIG.on;
     // Require a very sharp whip/swerve (> 145 deg/s) with a gentle multiplier
-    if (yawRate > 145) {
+    if (!rig && yawRate > 145) {
       const dirSpike = Math.min(20, (yawRate - 145) * 0.16);
       appState.drivingAnomalyScore = Math.min(100, appState.drivingAnomalyScore + dirSpike);
       appState.lastAnomalySource = 'S';
@@ -118,7 +113,7 @@ function handleDeviceMotion(event) {
     const gDelta = Math.abs(totalG - 1.0);
 
     // Require a heavy impact/jolt (> 1.65g deviation, i.e. > 2.65g total) with smaller gain
-    if (gDelta > 1.65) {
+    if (!(typeof RIG !== 'undefined' && RIG.on) && gDelta > 1.65) {
       appState.drivingAnomalyScore = Math.min(100, appState.drivingAnomalyScore + (gDelta - 1.65) * 14);
       appState.lastAnomalySource = 'S';
     }

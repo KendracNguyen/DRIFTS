@@ -23,8 +23,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 
 <!-- MediaPipe (pinned versions: change both here and in js/vision.js together) -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
 
 <!-- Styles (order matters: later files override earlier ones) -->
 <link rel="stylesheet" href="css/base.css">
@@ -129,6 +127,7 @@
         </div>
         <div class="score-detail">
           <div class="score-status" id="status-text" style="color:#8E8E93;">Not Driving • Tap Start Driving</div>
+          <div class="cam-line" id="cam-line">Camera: --</div>
           <div class="ufas-alert-line" id="ufas-alert-line" style="display:none;">Camera alerts this trip: 0 of 4</div>
           <div class="mono" id="home-collision-line" style="display:none;font-size:10.5px;font-weight:700;color:#8E8E93;margin:-4px 0 6px;">ATS Collision Score 100 • 0 hits</div>
           <div class="bar-row">
@@ -145,68 +144,6 @@
           </div>
         </div>
       </div>
-
-      <!-- STAGE 2: GATED MEDIAPIPE FACEMESH VERIFICATION (DROPDOWN) -->
-      <div class="section-label">
-        <span>Stage 2 • Conditional Face Verification</span>
-        <span id="cam-timer-lbl" class="mono" style="font-size:10px;text-transform:none;">Standby (Saves Battery)</span>
-      </div>
-
-      <div class="vision-card collapsed" id="vision-card">
-        <div class="vision-topbar" onclick="toggleCameraDropdown()">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span style="font-weight:600;">Driver Camera Feed</span>
-          </div>
-          <div class="vision-topbar-right">
-            <span class="vision-state-pill" id="vision-state-pill">SLEEPING</span>
-            <svg class="dropdown-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-          </div>
-        </div>
-
-        <!-- Visual 7s Verification Progress Bar -->
-        <div class="cam-timer-bar-wrap" id="cam-timer-bar-wrap">
-          <div class="cam-timer-bar-header">
-            <span>Driver Verification Timer</span>
-            <span class="mono" id="cam-timer-inline-txt">7.0s</span>
-          </div>
-          <div class="cam-timer-track">
-            <div class="cam-timer-bar-fill" id="cam-timer-bar-fill"></div>
-          </div>
-        </div>
-
-        <div class="vision-collapsible" id="vision-collapsible">
-          <div class="vision-viewport">
-            <video id="webcam-video" playsinline muted></video>
-            <canvas id="vision-canvas"></canvas>
-
-            <!-- Standby Power-Saving Curtain (Shown when Stage 1 driving is normal) -->
-            <div class="vision-standby-overlay" id="vision-standby-overlay">
-              <div class="standby-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              </div>
-              <div style="font-size:14px;font-weight:700;color:#fff;">Camera in Low-Power Standby</div>
-              <p style="font-size:11.5px;color:#8E8E93;max-width:260px;margin-top:4px;line-height:1.4;">
-                Face detection automatically rolls into action when phone sensors detect irregular driving.
-              </p>
-              <button onclick="activateStage2Vision('Manual Camera Verification')" style="margin-top:12px;padding:7px 16px;border-radius:999px;background:var(--ios-blue);color:#fff;border:none;font-size:12px;font-weight:600;cursor:pointer;">
-                Wake Camera Now
-              </button>
-            </div>
-
-            <!-- Live Vision HUD Metrics -->
-            <div class="vision-hud-bottom">
-              <div class="hud-chip mono">
-                EAR: <strong id="hud-ear" style="color:#30D158;">0.31</strong> | PERCLOS: <strong id="hud-perclos">0%</strong>
-              </div>
-              <div class="hud-chip mono">
-                POSE: <strong id="hud-pose">0° / 0°</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
 
       <!-- RAW SENSOR DATA: face from the Pi camera, driving from the G29 wheel (js/pi.js) -->
       <div class="section-label">Raw Sensor Data</div>
@@ -236,13 +173,6 @@
           <div class="tele-box"><div class="tele-lbl">Hands still</div><div class="tele-val mono" id="raw-still">--</div></div>
         </div>
         <button class="ble-btn primary raw-link" id="raw-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
-        <div class="rig-mode" id="rig-mode" hidden>
-          <div class="rig-seg" role="group" aria-label="Driving source">
-            <button type="button" id="mode-car" class="on" onclick="setRigMode(false)">Car mode</button>
-            <button type="button" id="mode-rig" onclick="setRigMode(true)">Rig mode</button>
-          </div>
-          <div class="rig-note" id="rig-note">Car mode: driving score from the car (OBD-II + motion).</div>
-        </div>
         <div id="raw-car" hidden>
           <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
           <div class="raw-grid">
@@ -423,6 +353,59 @@
         </div>
       </div>
 
+      <!-- DRIVING MODE: Car or Rig (js/pi.js). No pop-up: chosen here, remembered on this phone. -->
+      <div class="section-label">
+        <span>Driving Mode</span>
+        <span id="drive-mode-src" style="font-size:10.5px;color:#8E8E93;text-transform:none;">This phone</span>
+      </div>
+      <div class="card">
+        <div class="sentinel-header">
+          <div class="sentinel-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2"><path d="M5 17h14l-1.5-6.5A2 2 0 0 0 15.6 9H8.4a2 2 0 0 0-1.9 1.5z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+            <span>Select Driving Mode</span>
+          </div>
+          <span class="sensor-status-pill connected" id="drive-mode-pill">Car mode</span>
+        </div>
+        <div class="rig-seg drive-mode-seg" role="group" aria-label="Driving mode">
+          <button type="button" id="mode-car" class="on" onclick="setRigMode(false)">Car</button>
+          <button type="button" id="mode-rig" onclick="setRigMode(true)">Rig</button>
+        </div>
+        <div class="rig-note" id="rig-note">Car mode: the car scores the driving.</div>
+      </div>
+
+      <!-- PHONE CAMERA: the backup when the DRIFTS Pi is offline (js/camsource.js, js/phoneface.js) -->
+      <div class="section-label">
+        <span>Phone Camera • Backup</span>
+        <span style="font-size:10.5px;color:#8E8E93;text-transform:none;">Pi camera first</span>
+      </div>
+      <div class="card">
+        <div class="sentinel-header">
+          <div class="sentinel-title">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="6" r="1.2"/></svg>
+            <span>Use Phone Camera</span>
+          </div>
+          <span class="sensor-status-pill" id="phonecam-pill">Ready</span>
+        </div>
+        <div class="setting-row phonecam-row">
+          <div>
+            <label class="setting-label" for="chk-phonecam">When the DRIFTS Pi is offline</label>
+            <div class="setting-sub" id="phonecam-sub">In use while driving when the DRIFTS Pi is offline.</div>
+          </div>
+          <input type="checkbox" id="chk-phonecam" checked onchange="setPhoneCameraEnabled(this.checked)">
+        </div>
+        <div class="camcal-preview phonecam-preview" id="phonecam-preview" hidden>
+          <canvas id="phonecam-canvas"></canvas>
+        </div>
+        <div class="phonecam-err" id="phonecam-err" hidden></div>
+        <div class="camcal-action">
+          <button class="btn-sensor-overlay" id="btn-phonecam-preview" onclick="togglePhoneCameraPreview()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Preview Phone Camera</span>
+          </button>
+          <div class="sensor-overlay-sub">Face Landmarker on this phone • nothing is recorded or sent</div>
+        </div>
+      </div>
+
       <!-- PI CAMERA CALIBRATION: the road pose, with a live look at the driver (js/camcal.js) -->
       <div class="section-label">
         <span>Pi Camera • Calibration</span>
@@ -597,15 +580,6 @@
         <span class="bind-pill">Bind ›</span>
       </div>
 
-      <div class="device-item" onclick="activateStage2Vision('Camera Test from Sensors Tab', 'M', { test: true })">
-        <div class="device-left">
-          <div>
-            <div class="device-name">Front Facing Camera (MediaPipe)</div>
-            <div class="device-status" id="dev-cam-status" style="color:#34C759;">Gated Standby • 468 Landmarks</div>
-          </div>
-        </div>
-        <span class="bind-pill">Test ›</span>
-      </div>
 
       <!-- Deep scroll spacer to trigger Easter Egg after scrolling down for a while -->
       <div style="height: 1150px; pointer-events: none;"></div>
@@ -637,7 +611,8 @@
                onchange="setPiAddress(this.value)">
       </div>
 
-      <div class="setting-row">
+      <!-- only for the old wake-on-demand camera; the camera now watches the whole drive -->
+      <div class="setting-row" hidden>
         <div>
           <div class="setting-label">Auto-Sleep Camera After Clear</div>
           <div class="setting-sub">Return camera to standby after 7s verification timer</div>
@@ -676,7 +651,8 @@
         </select>
       </div>
 
-      <div class="setting-row">
+      <!-- only for the old wake-on-demand camera; the camera now watches the whole drive -->
+      <div class="setting-row" hidden>
         <div style="padding-right: 10px;">
           <div class="setting-label">Routine Face Check</div>
           <div class="setting-sub">Wakes the camera for a quick check while driving. Doesn't lower the score</div>
@@ -837,6 +813,7 @@
 <script src="js/ats.js"></script>
 <script src="js/ble.js"></script>
 <script src="js/trips.js"></script>
+<script src="js/phoneface.js"></script>
 <script src="js/vision.js"></script>
 <script src="js/fusion.js"></script>
 <script src="js/devmode.js"></script>
@@ -849,6 +826,7 @@
 <script src="js/facecheck.js"></script>
 <script src="js/garage-backup.js"></script>
 <script src="js/pi.js"></script>
+<script src="js/camsource.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 
