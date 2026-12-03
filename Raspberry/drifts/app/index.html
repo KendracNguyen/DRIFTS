@@ -558,9 +558,12 @@
           </div>
           <span class="sensor-status-pill">Phone app</span>
         </div>
-        <p class="hosted-note">This installed app runs on your phone: phone camera, sensors, G29 wheel, score and alerts.
-          For the Pi camera, its calibration, the LCD and the buzzer / seat tests, join the car's Wi-Fi and open
-          <b>http://drifts.local:8080/app/</b>, then add it to your Home Screen as <b>DRIFTS Pi</b>.</p>
+        <p class="hosted-note"><b>Uses the Raspberry Pi camera first.</b> Join the car's DRIFTS Wi-Fi and open
+          <b>http://drifts.local:8080/app/</b> (add it to your Home Screen as <b>DRIFTS Pi</b>). There the Raspberry Pi
+          camera watches the driver, with this phone's camera as the backup, plus the Pi camera calibration, the LCD and
+          the buzzer / seat tests.</p>
+        <p class="hosted-note">This website can't reach the Pi (browsers block it), so here this phone's camera watches
+          the driver.</p>
       </div>
 
       <!-- PI CAMERA CALIBRATION: the road pose, with a live look at the driver (js/camcal.js) -->
