@@ -153,6 +153,27 @@ if [ "${WHISPLAY:-0}" = "1" ]; then
   echo "    Reboot, then:  .venv/bin/python -m drifts.whisplay_check --hw"
 fi
 
+echo "==> Alert outputs (config.toml [alert])"
+# outputs = "pi": hold the motor pin LOW and the buzzer pin "quiet" from the first second
+# of boot, before DRIFTS starts (Hardware/pi-alert-outputs-plan.md). Old lines are replaced.
+sudo sed -i '/^# drifts-alert-outputs begin$/,/^# drifts-alert-outputs end$/d' "$BOOT_CFG"
+ALERT_GPIO=$(.venv/bin/python -c "
+from drifts.config import load_config
+a = load_config().alert
+if a.outputs == 'pi':
+    print('# drifts-alert-outputs begin')
+    print(f'gpio={a.motor_pin}=op,dl')
+    print(f'gpio={a.buzzer_pin}=op,' + ('dh' if a.buzzer_kind == 'active_low' else 'dl'))
+    print('# drifts-alert-outputs end')
+" 2>/dev/null || true)
+if [ -n "$ALERT_GPIO" ]; then
+  echo "$ALERT_GPIO" | sudo tee -a "$BOOT_CFG" >/dev/null
+  echo "    Motors and buzzer on the Pi; held off at boot:"; echo "$ALERT_GPIO" | sed 's/^/      /'
+  echo "    Test (service stopped): .venv/bin/python -m drifts.actuators --test both"
+else
+  echo "    On the ESP32 (outputs = \"esp\")"
+fi
+
 echo "==> Start-up options (/etc/default/drifts)"
 if [ -n "$EXPLICIT_OPTS" ] || [ ! -f /etc/default/drifts ]; then
   case "$LINK" in auto) ESP=auto ;; uart) ESP=uart ;; *) ESP=ble ;; esac

@@ -4,7 +4,10 @@
 wires move: **motor data**, **buzzer data** and **shared ground**. After the
 move the Pi sounds the alert itself, with or without an ESP32 attached.
 
-**Status:** plan only. Nothing is wired or coded yet.
+**Status:** software done (`Raspberry/drifts/actuators.py`, `config.toml [alert]`,
+`outputs = "pi"`). Wiring and the bench tests in section 5 are next. The ESP32
+firmware switch (section 4) isn't done: its old output pins are simply left
+unwired.
 
 ---
 

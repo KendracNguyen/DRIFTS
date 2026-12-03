@@ -22,6 +22,8 @@ WorkingDirectory=@REPO@
 Environment="DRIFTS_ARGS=--esp auto --http-port 8080"
 EnvironmentFile=-/etc/default/drifts
 ExecStart=@REPO@/.venv/bin/python -m drifts.live $DRIFTS_ARGS
+# Motors and buzzer off whenever the program stops or crashes ([alert] outputs = "pi")
+ExecStopPost=-@REPO@/.venv/bin/python -m drifts.actuators --off
 Restart=always
 RestartSec=3
 Environment=PYTHONUNBUFFERED=1

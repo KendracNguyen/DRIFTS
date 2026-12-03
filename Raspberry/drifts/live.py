@@ -1036,6 +1036,8 @@ def build(args) -> Pipeline:
         cfg.camera.fps = args.camera_fps
     link = make_link(args.esp, port=args.port, ble_name=cfg.ble.device_name, ble_address=cfg.ble.address,
                      listen_only=args.listen_only)
+    from drifts.actuators import wrap_link
+    link = wrap_link(link, cfg.alert)          # [alert] outputs = "pi": the Pi drives the motors / buzzer
     link.start()
 
     if args.pose == "imx500":
