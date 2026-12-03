@@ -52,3 +52,24 @@ function logEvent(msg, level = 'normal') {
 function toggleNightMode() {
   document.getElementById('phone-root').classList.toggle('dark-mode', document.getElementById('chk-darkmode').checked);
 }
+
+// A tap anywhere on a settings row flips its switch (bigger target than the switch alone,
+// e.g. Profile -> Developer Mode on an iPhone)
+document.addEventListener('click', (e) => {
+  const row = e.target.closest('.setting-row');
+  if (!row || e.target.closest('input, select, button, a, label, textarea')) return;
+  const chk = row.querySelector('input[type="checkbox"]');
+  if (!chk || chk.disabled) return;
+  chk.checked = !chk.checked;
+  chk.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+// iPhone: when the keyboard closes, the fixed page can stay shifted up and stop scrolling.
+// Put it back once no field has focus.
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+    if (window.scrollY || document.documentElement.scrollTop) window.scrollTo(0, 0);
+  }, 60);
+});
