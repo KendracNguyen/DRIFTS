@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DRIFTS Desktop Test</title>
+<style>
+  :root { --maroon: #86252D; --ink: #1c1c1e; --sub: #6b6b70; --line: #e3e3e8; --bg: #f2f2f6; --card: #fff; --ok: #1f9d47; --bad: #d92d20; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 -apple-system, "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--maroon); color: #fff; padding: 12px 20px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header span { opacity: .85; font-size: 13px; }
+  main { display: flex; gap: 20px; padding: 18px 20px; align-items: flex-start; flex-wrap: wrap; }
+  .phone { width: 410px; flex-shrink: 0; }
+  .phone iframe { width: 390px; height: 844px; border: 10px solid #1c1c1e; border-radius: 44px; background: #fff; display: block;
+    box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  .panel { flex: 1; min-width: 320px; max-width: 640px; display: flex; flex-direction: column; gap: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .4px; color: var(--sub); margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 600;
+    cursor: pointer; color: var(--ink); }
+  button:hover { border-color: var(--maroon); }
+  button.primary { background: var(--maroon); color: #fff; border-color: var(--maroon); }
+  button.on { background: #fde8e9; border-color: var(--maroon); color: var(--maroon); }
+  button:disabled { opacity: .45; cursor: default; }
+  label { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; }
+  .note { font-size: 12.5px; color: var(--sub); margin: 4px 0 0; }
+  .live { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .live div { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+  .live small { display: block; color: var(--sub); font-size: 11px; text-transform: uppercase; letter-spacing: .3px; }
+  .live b { font-size: 15px; }
+  progress { width: 100%; height: 8px; }
+  #checks li { margin: 3px 0; }
+  .pass { color: var(--ok); font-weight: 700; } .fail { color: var(--bad); font-weight: 700; }
+  #log { height: 170px; overflow: auto; background: #111; color: #d8d8d8; font: 12px/1.45 ui-monospace, Consolas, monospace;
+    border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; }
+  code { background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>DRIFTS Desktop Test</h1>
+  <span>The real app in a phone-sized frame, with buttons for what a laptop can't do (driving, closed eyes, the wheel).</span>
+</header>
+
+<main>
+  <div class="phone"><iframe id="app" title="DRIFTS app"></iframe></div>
+
+  <div class="panel">
+    <section>
+      <h2>1 · App</h2>
+      <div class="row">
+        <button onclick="reloadApp()">Reload app</button>
+        <button onclick="resetApp()">Reset app data</button>
+        <label><input type="checkbox" id="skipNotice" checked> Skip safety notice</label>
+        <label><input type="checkbox" id="debugOn"> Debug console</label>
+      </div>
+      <p class="note">Reset clears this site's saved data (trips, name, settings) in this browser only.</p>
+    </section>
+
+    <section>
+      <h2>2 · Face (camera)</h2>
+      <div class="row" id="faceBtns">
+        <button data-face="real" class="on" onclick="setFace('real')">Real webcam</button>
+        <button data-face="alert" onclick="setFace('alert')">Fake: alert</button>
+        <button data-face="closed" onclick="setFace('closed')">Fake: eyes closed</button>
+        <button data-face="away" onclick="setFace('away')">Fake: looking away</button>
+        <button data-face="none" onclick="setFace('none')">Fake: no face</button>
+      </div>
+      <p class="note">"Real webcam" uses the laptop camera (allow it when asked). The fakes replace the camera so you can test alarms on demand.</p>
+    </section>
+
+    <section>
+      <h2>3 · Drive</h2>
+      <div class="row">
+        <button class="primary" onclick="call('startDrivingSession')">Start Driving</button>
+        <button onclick="call('handleArrivedSafely')">I have arrived</button>
+      </div>
+      <div class="row">
+        <button id="simBtn" onclick="simulateDrive()">Simulate a 90 s drive (GPS)</button>
+        <button onclick="wheel('swerve', 55, 'Swerve (test)')">Wheel: swerve</button>
+        <button onclick="wheel('brake', 35, 'Panic brake (test)')">Wheel: panic brake</button>
+        <button onclick="wheel('erratic', 20, 'Weaving (test)')">Wheel: weaving</button>
+      </div>
+      <progress id="simProg" value="0" max="1" hidden></progress>
+      <p class="note">The drive feeds GPS positions with speeds into the app: cruising, a hard brake, a sharp turn, and a stretch above 75 mph.
+        Start Driving first, then simulate, then "I have arrived" to see the Last Trip card and Trip Analysis.</p>
+    </section>
+
+    <section>
+      <h2>4 · Screens</h2>
+      <div class="row">
+        <button onclick="screen('home')">Home</button>
+        <button onclick="screen('history')">Logs</button>
+        <button onclick="openLastTrip()">Trip Analysis (last trip)</button>
+        <button onclick="screen('devices')">Sensors</button>
+        <button onclick="screen('profile')">Profile</button>
+        <button onclick="call('toggleSignals')">See details</button>
+        <button onclick="call('startCameraCalibration', 'home')">Wake for Calibration</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Live</h2>
+      <div class="live">
+        <div><small>Score</small><b id="vScore">--</b></div>
+        <div><small>Status</small><b id="vStatus">--</b></div>
+        <div><small>Camera</small><b id="vCam">--</b></div>
+        <div><small>Face</small><b id="vFace">--</b></div>
+        <div><small>Speed</small><b id="vSpeed">--</b></div>
+        <div><small>Trip</small><b id="vTrip">--</b></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Checks</h2>
+      <button onclick="runChecks()">Run checks</button>
+      <ul id="checks"></ul>
+    </section>
+
+    <section>
+      <h2>Log</h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const frame = document.getElementById('app');
+const W = () => frame.contentWindow;
+// The app's own variables (appState, tripLog, CAMSRC...) are const / let, not window properties:
+// read them in the frame's scope.
+const G = (name) => { try { return W().eval(name); } catch (e) { return undefined; } };
+let FACE = 'real', realFace = null;
+
+function log(msg, cls) {
+  const el = document.getElementById('log');
+  const t = new Date().toLocaleTimeString();
+  el.textContent += `[${t}] ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function loadApp() {
+  try {
+    if (document.getElementById('skipNotice').checked) localStorage.setItem('drifts-safety-ack', String(Date.now()));
+  } catch (e) {}
+  frame.src = 'index.html' + (document.getElementById('debugOn').checked ? '?debug' : '?debug=0');
+}
+function reloadApp() { log('Reloading the app'); loadApp(); }
+function resetApp() {
+  if (!confirm('Clear the saved trips, name and settings for this site in this browser?')) return;
+  try { localStorage.clear(); } catch (e) {}
+  log('App data cleared'); loadApp();
+}
+document.getElementById('debugOn').addEventListener('change', loadApp);
+
+frame.addEventListener('load', () => {
+  const w = W();
+  realFace = w.camsourceFace;
+  // capture the app's errors and logs here too
+  w.addEventListener('error', (e) => log('APP ERROR: ' + e.message));
+  w.addEventListener('unhandledrejection', (e) => log('APP ERROR: ' + (e.reason && e.reason.message || e.reason)));
+  const ce = w.console.error.bind(w.console);
+  w.console.error = (...a) => { log('console.error: ' + a.join(' ')); ce(...a); };
+  // the simulated drive supplies GPS: keep the laptop's own location out of it
+  const geo = w.navigator.geolocation;
+  if (geo) { geo.watchPosition = () => 1; geo.clearWatch = () => {}; }
+  setFace(FACE);
+  log('App loaded' + (w.isSecureContext ? '' : ' (not a secure context: camera blocked; use localhost or https)'));
+});
+
+// ---------- fake face
+function fakeFace(kind) {
+  const base = { source: 'phone', found: true, closed: false, closedFor: 0, perclos: 0.02, yaw: 0, pitch: 0, ear: 0.3, fps: 12 };
+  if (kind === 'closed') return { ...base, closed: true, closedFor: 2.0, perclos: 0.4, ear: 0.08 };
+  if (kind === 'away') return { ...base, yaw: 45 };
+  if (kind === 'none') return { ...base, found: false };
+  return base;
+}
+function setFace(kind) {
+  FACE = kind;
+  document.querySelectorAll('#faceBtns button').forEach(b => b.classList.toggle('on', b.dataset.face === kind));
+  const w = W();
+  if (!w || !w.camsourceFace) return;
+  if (kind === 'real') {
+    w.camsourceFace = realFace;
+    if (w.__realPhoneStart) { w.phonefaceStart = w.__realPhoneStart; }
+  } else {
+    if (!w.__realPhoneStart) w.__realPhoneStart = w.phonefaceStart;
+    w.phonefaceStart = async () => false;            // no webcam while faking
+    if (G('PHONEFACE') && G('PHONEFACE').state === 'running') w.phonefaceStop();
+    let closedSince = performance.now();
+    w.camsourceFace = (src) => {
+      const f = fakeFace(kind);
+      if (kind === 'closed') f.closedFor = (performance.now() - closedSince) / 1000;
+      return f;
+    };
+  }
+  log('Face: ' + (kind === 'real' ? 'real webcam' : 'fake ' + kind));
+}
+
+// ---------- actions
+function call(fn, ...args) {
+  const w = W();
+  if (!w || typeof w[fn] !== 'function') { log('Not available: ' + fn); return; }
+  try { w[fn](...args); log(fn + '()'); } catch (e) { log('ERROR in ' + fn + ': ' + e.message); }
+}
+function screen(name) { call('showScreen', name); }
+function openLastTrip() {
+  const w = W();
+  const tl = G('tripLog'), cur = G('currentTrip');
+  const t = tl && tl.find(x => x !== cur && x.end);
+  if (!t) { log('No finished trip yet: Start Driving, simulate, then I have arrived'); return; }
+  call('openTripAnalysis', t.id);
+}
+function wheel(type, impulse, reason) {
+  const w = W();
+  if (!G('appState').sessionActive) log('Tip: Start Driving first so the trip records it');
+  call('fireWheelEvent', type, impulse, reason, w.performance.now() + Math.random() * 1e6);
+}
+
+// ---------- simulated GPS drive: [bearing deg, speed m/s, seconds]
+const LEGS = [[180, 12, 6], [180, 25, 14], [180, 8, 3], [180, 22, 10], [90, 15, 3], [90, 36, 14], [60, 25, 14], [20, 20, 14], [20, 5, 4], [20, 0, 4]];
+let simming = false;
+async function simulateDrive() {
+  const w = W();
+  if (!G('appState').sessionActive) call('startDrivingSession');
+  if (simming) return;
+  simming = true;
+  const btn = document.getElementById('simBtn'), prog = document.getElementById('simProg');
+  btn.disabled = true; prog.hidden = false;
+  let lat = 33.9304, lon = -84.3733, heading = 180;
+  const total = LEGS.reduce((a, l) => a + l[2], 0); let done = 0;
+  log('Simulated drive: started');
+  for (const [brg, v, secs] of LEGS) {
+    for (let i = 0; i < secs; i++) {
+      const r = Math.PI / 180, d = v / 6371000, la1 = lat * r, lo1 = lon * r, b = brg * r;
+      const la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
+      const lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1), Math.cos(d) - Math.sin(la1) * Math.sin(la2));
+      lat = la2 / r; lon = lo2 / r; heading = brg;
+      try { w.handleGPSPosition({ coords: { latitude: lat, longitude: lon, accuracy: 6, speed: v, heading }, timestamp: Date.now() }); }
+      catch (e) { log('GPS error: ' + e.message); }
+      prog.value = ++done / total;
+      await new Promise(r => setTimeout(r, 1000));
+      if (!G('appState').sessionActive) { log('Simulated drive: stopped (trip ended)'); i = 1e9; break; }
+    }
+    if (!G('appState').sessionActive) break;
+  }
+  simming = false; btn.disabled = false; prog.hidden = true;
+  log('Simulated drive: finished. Press "I have arrived" to see the trip.');
+}
+
+// ---------- checks
+function runChecks() {
+  const w = W(), d = w.document, out = [];
+  const ok = (name, pass, note) => out.push(`<li><span class="${pass ? 'pass' : 'fail'}">${pass ? 'PASS' : 'FAIL'}</span> ${name}${note ? ' <span class="note">(' + note + ')</span>' : ''}</li>`);
+  ok('Secure context (camera, install, offline allowed)', w.isSecureContext, location.protocol + '//' + location.host);
+  ok('Camera API present', !!(w.navigator.mediaDevices && w.navigator.mediaDevices.getUserMedia));
+  ok('Face engine bundled', !!d.querySelector('script[src="js/phoneface.js"]'));
+  ok('Map library loaded', typeof w.L !== 'undefined');
+  ok('Score lines Face / Driving / Motion', ['bar-face', 'bar-driving', 'bar-motion'].every(i => d.getElementById(i)));
+  ok('Driver Camera Feed card', !!d.getElementById('vision-card'));
+  ok('Trip Analysis screen', !!d.getElementById('screen-trip'));
+  ok('No app errors in the log', !document.getElementById('log').textContent.includes('ERROR'));
+  if ('serviceWorker' in w.navigator) w.navigator.serviceWorker.getRegistration().then(reg => {
+    ok('Service worker (offline)', !!reg, reg ? 'registered' : 'not registered: needs https or localhost');
+    document.getElementById('checks').innerHTML = out.join('');
+  }); else { ok('Service worker (offline)', false, 'not supported'); document.getElementById('checks').innerHTML = out.join(''); }
+}
+
+// ---------- live readout
+setInterval(() => {
+  const w = W(), s = G('appState');
+  if (!w || !s) return;
+  document.getElementById('vScore').textContent = s.alertnessScore;
+  document.getElementById('vStatus').textContent = (w.document.getElementById('status-text') || {}).textContent || '--';
+  const cs = G('CAMSRC');
+  document.getElementById('vCam').textContent = cs ? cs.source : '--';
+  const f = s.face || {};
+  document.getElementById('vFace').textContent = !f.found ? 'no face' : f.closed ? `eyes closed ${(f.closedFor || 0).toFixed(1)} s` : 'open';
+  document.getElementById('vSpeed').textContent = s.speedAt && Date.now() - s.speedAt < 8000 ? s.speedMph + ' mph' : '--';
+  const t = G('currentTrip');
+  document.getElementById('vTrip').textContent = t ? `${(t.route || []).length} pts · ${t.events.length} events` : (s.sessionActive ? 'starting' : 'not driving');
+}, 500);
+
+loadApp();
+</script>
+</body>
+</html>
