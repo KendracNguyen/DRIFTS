@@ -160,18 +160,13 @@ function updateFusionPipeline() {
   requestAnimationFrame(updateFusionPipeline);
 }
 
-function setInterventionState(type, active) {
-  const pill = document.getElementById('pill-' + type);
-  if (!pill) return;
+// An intervention switched off on Sensors stays off (js/interventions.js); force = a Test tap
+function setInterventionState(type, active, force = false) {
+  if (active && !force && typeof intvEnabled === 'function' && !intvEnabled(type)) active = false;
+  if (!force && typeof INTV !== 'undefined' && INTV.testing && INTV.testing[type]) return;   // a Test is running
   bleOutputs[type] = active;
-  pill.classList.toggle('active', active);
-  pill.classList.toggle('standby', !active);
-  pill.textContent = active ? 'Active' : 'Standby';
-}
-
-function toggleManualIntervention(type) {
-  const pill = document.getElementById('pill-' + type);
-  const next = !pill.classList.contains('active');
-  setInterventionState(type, next);
-  if (next) playAlertChime(appState.sirenFreq, 0.14, true);
+  const pill = document.getElementById('pill-' + type);       // Sensors: firing right now?
+  if (!pill) return;
+  pill.classList.toggle('on', active);
+  pill.textContent = active ? 'Firing' : 'Ready';
 }

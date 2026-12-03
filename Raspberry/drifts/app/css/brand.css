@@ -249,3 +249,31 @@ body.hosted .pi-only { display: none !important; }
 .trip-analysis-btn { width: 100%; margin: 4px 0 10px; border: 0; border-radius: 12px; padding: 10px; background: var(--ios-blue);
   color: #fff; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 .leaflet-popup-content { font-size: 12.5px; line-height: 1.4; }
+
+/* Interventions (js/interventions.js): Sensors switches + the Home summary */
+.intv-note { font-size: 10.5px; color: #8E8E93; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.intv-card.intv-off .intervention-icon, .intv-card.intv-off .intervention-name { opacity: 0.45; }
+.intv-card.intv-off .audio-controls, .intv-card.intv-off .intv-test-row { display: none; }
+.intv-test-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.intv-firing { font-size: 11px; font-weight: 600; color: var(--ios-subtext); }
+.intv-firing::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: #C7C7CC; margin-right: 6px; vertical-align: 1px; }
+.intv-firing.on { color: #86252D; }
+.intv-firing.on::before { background: #D93A3A; }
+.section-label .intv-change { border: none; background: none; padding: 0; font: inherit; font-size: 12px; font-weight: 600;
+  letter-spacing: 0; text-transform: none; color: #86252D; cursor: pointer; }
+.intv-home { padding: 6px 14px; cursor: pointer; }
+.intv-home-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.intv-home-row + .intv-home-row { border-top: 0.5px solid var(--ios-sep); }
+.intv-home-text { flex: 1; min-width: 0; }
+.intv-home-row.dim .intervention-icon, .intv-home-row.dim .intervention-name { opacity: 0.5; }
+.intv-state { font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; padding: 5px 10px; border-radius: 999px; flex-shrink: 0; }
+.intv-state.active { background: #86252D; color: #fff; }
+.intv-state.standby, .intv-state.off { background: var(--ios-card-secondary); color: var(--ios-subtext); }
+.phone.driving #intv-home-wrap { display: none !important; }
+
+/* iPhone scrolling: let swipes that start on the install tip or a slider still scroll the page */
+.inst-tip { pointer-events: none; }
+.inst-tip button { pointer-events: auto; }
+input[type="range"] { touch-action: pan-y; }
+.setting-row { -webkit-tap-highlight-color: transparent; }

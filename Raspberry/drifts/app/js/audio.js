@@ -39,12 +39,15 @@ function playTone(freq, dur, volume = appState.sirenVolume) {
 }
 
 // Alert chime + phone haptics. When the Bluetooth module owns the alarm sound,
-// the phone stays silent (only tone previews in Profile still play).
+// the phone stays silent (only tone previews on Sensors still play).
 function playAlertChime(freq = appState.sirenFreq, dur = 0.16, forceTest = false, opts = {}) {
   const now = performance.now();
   if (!forceTest && now - lastBeep < 650) return;
   lastBeep = now;
-  if (opts.preview || !moduleOwnsSound()) playTone(freq, dur);
+  // Sensors -> Interventions can switch the chime or the vibration off (a Test or preview still plays)
+  const audioOn = forceTest || opts.preview || typeof intvEnabled !== 'function' || intvEnabled('audio');
+  const seatOn = typeof intvEnabled !== 'function' || intvEnabled('seat');
+  if (audioOn && (opts.preview || !moduleOwnsSound())) playTone(freq, dur);
   // Trigger mobile haptic vibration if supported
-  if (!opts.preview && navigator.vibrate) navigator.vibrate([160, 80, 160]);
+  if (!opts.preview && !opts.noVibrate && seatOn && navigator.vibrate) navigator.vibrate([160, 80, 160]);
 }

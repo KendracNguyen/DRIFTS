@@ -285,6 +285,30 @@
         </div>
       </div>
 
+      <!-- ACTIVE INTERVENTIONS (js/interventions.js): parked, once permissions are allowed. Change them on Sensors. -->
+      <div id="intv-home-wrap" hidden>
+        <div class="section-label"><span>Active Interventions</span>
+          <button type="button" class="intv-change" onclick="intvOpenSettings()">Change <span aria-hidden="true">›</span></button></div>
+        <div class="card intv-home" role="button" tabindex="0" onclick="intvOpenSettings()" onkeydown="if(event.key==='Enter')this.click()"
+             aria-label="Active interventions. Tap to change them on Sensors">
+        <div class="intv-home-row" id="intv-home-seat">
+          <div class="intervention-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3"/></svg></div>
+          <div class="intv-home-text"><div class="intervention-name">Seat vibration</div><div class="intervention-sub" id="intv-home-sub-seat"></div></div>
+          <span class="intv-state" id="intv-home-pill-seat"></span>
+        </div>
+        <div class="intv-home-row" id="intv-home-audio">
+          <div class="intervention-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15v-3a9 9 0 0118 0v3"/><path d="M21 16a2 2 0 01-2 2h-1v-6h1a2 2 0 012 2v2z"/><path d="M3 16a2 2 0 002 2h1v-6H5a2 2 0 00-2 2v2z"/></svg></div>
+          <div class="intv-home-text"><div class="intervention-name">Audio alert</div><div class="intervention-sub" id="intv-home-sub-audio"></div></div>
+          <span class="intv-state" id="intv-home-pill-audio"></span>
+        </div>
+        <div class="intv-home-row" id="intv-home-voice">
+          <div class="intervention-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+          <div class="intv-home-text"><div class="intervention-name">Voice cmd confirm</div><div class="intervention-sub" id="intv-home-sub-voice"></div></div>
+          <span class="intv-state" id="intv-home-pill-voice"></span>
+        </div>
+        </div>
+      </div>
+
       <!-- NEAREST REST STOP -->
       <div class="section-label">Nearest Safe Pull-Over</div>
       <div class="rest-card">
@@ -682,6 +706,63 @@
         </div>
       </div>
 
+      <!-- INTERVENTIONS (js/interventions.js): what happens when DRIFTS sees fatigue. Home shows a summary. -->
+      <div class="section-label" id="intv-section"><span>Interventions</span><span class="intv-note">The full-screen alarm always sounds</span></div>
+      <div class="intervention-card intv-card" id="intv-card-seat">
+        <div class="intervention-row">
+          <div class="intervention-left">
+            <div class="intervention-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3"/></svg></div>
+            <div>
+              <div class="intervention-name">Seat vibration</div>
+              <div class="intervention-sub" id="intv-sub-seat">Vibration motors on the DRIFTS module</div>
+            </div>
+          </div>
+          <input type="checkbox" id="intv-chk-seat" checked onchange="intvSet('seat', this.checked)" aria-label="Seat vibration">
+        </div>
+        <div class="intv-test-row"><span class="intv-firing" id="pill-seat">Ready</span><button type="button" class="tone-pill" onclick="intvTest('seat')">Test</button></div>
+      </div>
+      <div class="intervention-card intv-card" id="intv-card-audio">
+        <div class="intervention-row">
+          <div class="intervention-left">
+            <div class="intervention-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15v-3a9 9 0 0118 0v3"/><path d="M21 16a2 2 0 01-2 2h-1v-6h1a2 2 0 012 2v2z"/><path d="M3 16a2 2 0 002 2h1v-6H5a2 2 0 00-2 2v2z"/></svg></div>
+            <div>
+              <div class="intervention-name">Audio alert</div>
+              <div class="intervention-sub" id="sub-audio">Phone speaker • <span id="lbl-siren-hz">880Hz</span></div>
+            </div>
+          </div>
+          <input type="checkbox" id="intv-chk-audio" checked onchange="intvSet('audio', this.checked)" aria-label="Audio alert">
+        </div>
+        <div class="sound-owner dev-only" id="sub-audio-owner" style="color:#8E8E93;font-size:11.5px;margin-top:4px;">Sound plays on this phone</div>
+        <div class="intv-test-row"><span class="intv-firing" id="pill-audio">Ready</span><button type="button" class="tone-pill" onclick="intvTest('audio')">Test</button></div>
+        <!-- Buzzer Sound Controls -->
+        <div class="audio-controls">
+          <div class="audio-ctrl-row">
+            <span>Volume (<span id="lbl-siren-vol">70%</span>)</span>
+            <input type="range" id="slider-siren-vol" min="0" max="100" value="70" oninput="updateSirenSettings()" onchange="saveSettings()">
+          </div>
+          <div class="audio-ctrl-row">
+            <span>Buzzer Tone</span>
+            <div class="tone-pills">
+              <button class="tone-pill" onclick="setSirenTone(660, 'sine', this); saveSettings()">Soft</button>
+              <button class="tone-pill selected" onclick="setSirenTone(880, 'sawtooth', this); saveSettings()">Chime</button>
+              <button class="tone-pill" onclick="setSirenTone(1200, 'square', this); saveSettings()">Piercing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="intervention-card intv-card" id="intv-card-voice">
+        <div class="intervention-row">
+          <div class="intervention-left">
+            <div class="intervention-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+            <div>
+              <div class="intervention-name">Voice command confirm</div>
+              <div class="intervention-sub" id="intv-sub-voice">The DRIFTS module asks &ldquo;Are you awake?&rdquo; and listens for your answer</div>
+            </div>
+          </div>
+          <span class="status-pill standby" id="intv-voice-pill">Needs module</span>
+        </div>
+      </div>
+
       <div class="section-label">Smartphone Web APIs</div>
       <div class="device-item" onclick="enableHardwareSensors()">
         <div class="device-left">
@@ -820,37 +901,6 @@
         </select>
       </div>
 
-      <div class="intervention-card">
-        <div class="intervention-row">
-          <div class="intervention-left">
-            <div class="intervention-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 15v-3a9 9 0 0118 0v3"/><path d="M21 16a2 2 0 01-2 2h-1v-6h1a2 2 0 012 2v2z"/><path d="M3 16a2 2 0 002 2h1v-6H5a2 2 0 00-2 2v2z"/></svg>
-            </div>
-            <div>
-              <div class="intervention-name">Cabin Audio Siren</div>
-              <div class="intervention-sub" id="sub-audio">WebAudio Synthesizer • <span id="lbl-siren-hz">880Hz</span></div>
-              <div class="sound-owner dev-only" id="sub-audio-owner" style="color:#8E8E93;">Sound plays on this phone</div>
-            </div>
-          </div>
-          <div class="status-pill standby" id="pill-audio" onclick="toggleManualIntervention('audio')">Standby</div>
-        </div>
-        <!-- Buzzer Sound Controls -->
-        <div class="audio-controls">
-          <div class="audio-ctrl-row">
-            <span>Volume (<span id="lbl-siren-vol">70%</span>)</span>
-            <input type="range" id="slider-siren-vol" min="0" max="100" value="70" oninput="updateSirenSettings()" onchange="saveSettings()">
-          </div>
-          <div class="audio-ctrl-row">
-            <span>Buzzer Tone</span>
-            <div class="tone-pills">
-              <button class="tone-pill" onclick="setSirenTone(660, 'sine', this); saveSettings()">Soft</button>
-              <button class="tone-pill selected" onclick="setSirenTone(880, 'sawtooth', this); saveSettings()">Chime</button>
-              <button class="tone-pill" onclick="setSirenTone(1200, 'square', this); saveSettings()">Piercing</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- EMERGENCY CONTACT: used by the SOS button. Never emergency services. -->
       <div class="section-label">Emergency Contact</div>
       <div class="card contact-card">
@@ -872,25 +922,10 @@
       <div class="setting-row">
         <div style="padding-right: 10px;">
           <div class="setting-label">Developer Mode</div>
-          <div class="setting-sub">Show prototype tools: G29 wheel, ATS simulator, DRIFTS Bluetooth module &amp; seat vibration</div>
+          <div class="setting-sub">Show prototype tools: G29 wheel, ATS simulator &amp; DRIFTS Bluetooth module</div>
         </div>
         <input type="checkbox" id="chk-devmode" onchange="setDeveloperMode(this.checked)" aria-label="Developer mode">
       </div>
-      <div class="intervention-card dev-only">
-        <div class="intervention-row">
-          <div class="intervention-left">
-            <div class="intervention-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3"/></svg>
-            </div>
-            <div>
-              <div class="intervention-name">Haptic / Seat Vibration</div>
-              <div class="intervention-sub" id="sub-seat">Phone Vibration API + 4x ERM Array</div>
-            </div>
-          </div>
-          <div class="status-pill standby" id="pill-seat" onclick="toggleManualIntervention('seat')">Standby</div>
-        </div>
-      </div>
-
     </div>
 
     <!-- ==================== GARAGE: CAR MAINTENANCE TRACKER ==================== -->
@@ -974,6 +1009,7 @@
 <script src="js/phoneface.js"></script>
 <script src="js/vision.js"></script>
 <script src="js/fusion.js"></script>
+<script src="js/interventions.js"></script>
 <script src="js/devmode.js"></script>
 <script src="js/maintenance.js"></script>
 <script src="js/gps.js"></script>
