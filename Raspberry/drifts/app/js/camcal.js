@@ -223,7 +223,9 @@ function homeCamRender() {
       text.textContent = 'The DRIFTS Pi is offline and the phone camera is off (Sensors). DRIFTS is using the sensors only.';
     } else {
       title.textContent = 'Camera in Low-Power Standby';
-      text.textContent = `Watches the driver once you start driving: the Pi camera, or this phone's camera when the Pi is offline.`;
+      text.textContent = document.body.classList.contains('hosted')
+        ? `Watches the driver once you start driving: this phone's camera. (The Raspberry Pi camera is used on the DRIFTS Pi page.)`
+        : `Watches the driver once you start driving: the Raspberry Pi camera first, or this phone's camera when the Pi is offline.`;
     }
   }
 }
