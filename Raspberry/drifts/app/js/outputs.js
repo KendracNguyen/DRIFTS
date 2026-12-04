@@ -1,6 +1,6 @@
 // Outputs card (Sensors tab): test each alert output for 3 seconds.
-// Through the DRIFTS Pi (the app served at /app/): POST /test sends TEST:<motor ms>:<buzzer ms>
-// to the ESP32 (over the wire, or Bluetooth with --esp auto); POST /voice_test makes the
+// Through the DRIFTS Pi (the app served at /app/): POST /test runs TEST:<motor ms>:<buzzer ms>
+// on the Pi's buzzer and seat motors (drifts/actuators.py); POST /voice_test makes the
 // Whisplay LCD speaker say "Test". Away from the Pi the buttons explain what is needed.
 
 const OUTPUT_TEST_MS = 3000;
@@ -50,5 +50,5 @@ setInterval(() => {
   const el = document.getElementById('out-route');
   if (!el) return;
   const r = outputRoute();
-  el.textContent = r === 'pi' ? 'Via Raspberry Pi → ESP32' : 'Pi not connected';
+  el.textContent = r === 'pi' ? 'Via the DRIFTS Pi' : 'Pi not connected';
 }, 1000);

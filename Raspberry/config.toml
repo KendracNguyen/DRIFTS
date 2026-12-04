@@ -79,3 +79,14 @@ redraw_hz = 2.0        # dashboard redraws/s at most: each redraw costs the face
 # Start-up (with the camera): the face check and calibration with the camera on the
 # LCD. The driver's name ("Morning, Kendra.") is set in the phone app's Profile.
 face_check = true
+
+[alert]
+# Where the seat motors and the buzzer are wired (Hardware/pi-alert-outputs-plan.md):
+#   "esp" = on the ESP32 (GPIO 10 / 11 / 18): the Pi only sends DROWSY
+#   "pi"  = on the Pi: motor data pin 32, buzzer data pin 33, ground pin 34
+outputs = "pi"
+motor_pin = 12                       # BCM GPIO 12 = pin 32 (Joy Whisplay HAT: 16 = pin 36)
+buzzer_pin = 13                      # BCM GPIO 13 = pin 33 (Joy Whisplay HAT: 7 = pin 26, needs dtoverlay=spi0-1cs)
+buzzer_kind = "active_low"           # 3-pin LOW-trigger module; or "active_high", or "piezo" (bare disc, one leg to GND)
+motor_duty = 100                     # motor strength, %
+max_alert_s = 20.0                   # an alert stops this long after the last DROWSY

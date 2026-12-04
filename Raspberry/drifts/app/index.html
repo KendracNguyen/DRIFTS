@@ -202,7 +202,7 @@
         </div>
         <button class="ble-btn primary raw-link" id="sig-wheel-link" onclick="enableWheelInput()">Link G29 Wheel</button>
         <div id="sig-module" hidden>
-          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">ESP32 · OBD-II</span></div>
+          <div class="raw-head"><b>DRIFTS module</b><span class="raw-src">OBD-II</span></div>
           <div class="raw-grid">
             <div class="tele-box"><div class="tele-lbl">Alert score</div><div class="tele-val mono" id="sig-modscore">--</div><div class="sig-sub" id="sig-modscore-sub"></div></div>
             <div class="tele-box"><div class="tele-lbl">Level</div><div class="tele-val mono" id="sig-level">--</div><div class="sig-sub" id="sig-level-sub"></div></div>
@@ -512,7 +512,7 @@
           <button type="button" id="mode-car" class="on" onclick="setRigMode(false)">Car</button>
           <button type="button" id="mode-rig" onclick="setRigMode(true)">Rig</button>
         </div>
-        <div class="rig-note" id="rig-note">Car mode: the car scores the driving.</div>
+        <div class="rig-note" id="rig-note">Car mode: Scores driving from OBD-II</div>
       </div>
 
       <!-- PHONE CAMERA: the backup when the DRIFTS Pi is offline (js/camsource.js, js/phoneface.js) -->
@@ -647,7 +647,7 @@
         <div class="tele-sub" id="ats-last-event" style="margin-top:8px;font-size:11px;">No events yet</div>
       </div>
 
-      <!-- OUTPUT: BLUETOOTH LINK TO ESP32 / RASPBERRY PI (Developer mode) -->
+      <!-- OUTPUT: BLUETOOTH LINK TO THE DRIFTS MODULE (Developer mode) -->
       <div class="section-label dev-only">
         <span>Output • DRIFTS Module (Bluetooth)</span>
         <span id="ble-source-lbl" style="font-size:10.5px;color:#8E8E93;text-transform:none;">Not Linked</span>
@@ -656,7 +656,7 @@
         <div class="sentinel-header">
           <div class="sentinel-title">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ios-blue)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>
-            <span id="ble-device-name">ESP32 / Raspberry Pi</span>
+            <span id="ble-device-name">DRIFTS module</span>
           </div>
           <span class="sensor-status-pill" id="ble-status-pill">Unlinked</span>
         </div>
@@ -747,6 +747,14 @@
               <button class="tone-pill" onclick="setSirenTone(660, 'sine', this); saveSettings()">Soft</button>
               <button class="tone-pill selected" onclick="setSirenTone(880, 'sawtooth', this); saveSettings()">Chime</button>
               <button class="tone-pill" onclick="setSirenTone(1200, 'square', this); saveSettings()">Piercing</button>
+            </div>
+          </div>
+          <!-- The DRIFTS Pi's buzzer (pin 33): shown when the Pi drives it ([alert] outputs = "pi") -->
+          <div class="audio-ctrl-row" id="row-buzzer-pattern" hidden>
+            <span>DRIFTS buzzer</span>
+            <div class="tone-pills">
+              <button type="button" class="tone-pill" id="btn-buzzer-beeping" onclick="setBuzzerPattern('beeping')">Beeping</button>
+              <button type="button" class="tone-pill" id="btn-buzzer-constant" onclick="setBuzzerPattern('constant')">Constant</button>
             </div>
           </div>
         </div>

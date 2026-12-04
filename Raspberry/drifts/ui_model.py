@@ -2,21 +2,21 @@
 showing it: alertness bands, labels and colours.
 
 One model, several renderers: the Whisplay LCD (drifts/whisplay_ui.py) now,
-the phone app next. Neither screen scores anything itself: the alert score
-and its level come from the ESP32 (Esp32/drifts_esp32/alertness.h), and the
-face measurements from the camera pipeline (drifts/live.py).
+the phone app next. Neither screen scores anything itself. The score is the
+Pi's own face score (drifts/live.py: 100 x (1 - PERCLOS)) and its drowsy alert,
+which also drive the buzzer and motors on the Pi (drifts/actuators.py). With
+the optional driving module linked (OBD-II), its combined score and level are
+used instead (Esp32/drifts_esp32/alertness.h).
 
-Bands follow the ESP32's level, so the screen always agrees with the buzzer
-and motors:
+Bands, so the screen always agrees with the buzzer and motors:
 
     score >= 70          normal    green   ALERTNESS NORMAL
     50 <= score < 70     caution   yellow  CAUTION            (Intervention 1)
     score < 50 or alert  high      red     HIGH FATIGUE       (Intervention 2)
     no score / stale     unavailable grey  NO SCORE
 
-The ESP32 adds 5 points of hysteresis, so a score just above 70 can still be
-"caution" while it recovers. Without a level (old firmware), the score alone
-decides.
+The driving module adds 5 points of hysteresis, so a score just above 70 can
+still be "caution" while it recovers. Without a level, the score alone decides.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Optional
 
-# Same numbers as AlertConfig in Esp32/drifts_esp32/alertness.h.
+# Same numbers as the driving module's AlertConfig (Esp32/drifts_esp32/alertness.h).
 OK_ABOVE = 70.0
 LOW_BELOW = 50.0
 
@@ -53,12 +53,12 @@ BANDS = {
     NORMAL: {"color": "green", "title": "ALERTNESS NORMAL", "subtitle": "High alertness", "icon": "check"},
     CAUTION: {"color": "yellow", "title": "CAUTION", "subtitle": "Elevated fatigue detected", "icon": "warning"},
     HIGH: {"color": "red", "title": "HIGH FATIGUE", "subtitle": "Pull over safely", "icon": "alert"},
-    UNAVAILABLE: {"color": "grey", "title": "NO SCORE", "subtitle": "Waiting for the ESP32", "icon": "dash"},
+    UNAVAILABLE: {"color": "grey", "title": "NO SCORE", "subtitle": "Waiting for the camera", "icon": "dash"},
 }
 
 
 def band_for(score: Optional[float], level: Optional[str] = None, alert: bool = False) -> str:
-    """The alertness band for a score (and the ESP32's level, when known)."""
+    """The alertness band for a score (and the driving module's level, when known)."""
     if score is None:
         return UNAVAILABLE
     if alert:
@@ -76,17 +76,17 @@ def band_color(band: str) -> tuple:
 @dataclass
 class UiState:
     """Everything a driver-facing screen needs. None = not measured (shown as --)."""
-    # From the ESP32 (1 Hz BLE status JSON)
+    # The score: the Pi's own (face), or the driving module's 1 Hz status when linked
     score: Optional[float] = None       # alert score 0-100 (100 = alert)
     level: int = 0                      # 0 OK, 1 Intervention 1, 2 Intervention 2
-    alert: bool = False                 # drowsy alert running on the ESP32
+    alert: bool = False                 # drowsy alert running
     partial: bool = False               # eye data missing: driving only
     driving: Optional[float] = None     # driving score 0-100
     obd: Optional[str] = None           # "polling" when the dongle is live
     rpm: Optional[float] = None
     speed: Optional[float] = None       # km/h
     throttle: Optional[float] = None    # %
-    esp_linked: bool = False            # link to the ESP32 up and status fresh
+    esp_linked: bool = False            # the optional driving module (OBD-II) linked and fresh
     fw: Optional[str] = None
     # From the camera pipeline (drifts.live); None in the car app, which has no live face data
     vision: bool = False                # a camera pipeline is feeding this state
@@ -125,7 +125,7 @@ class UiState:
 
     @property
     def outputs_on(self) -> bool:
-        """The ESP32's buzzer and motors run at Intervention 2 and during the drowsy alert."""
+        """The buzzer and motors run at Intervention 2 and during the drowsy alert."""
         return self.score is not None and self.tier >= 2
 
     @property
@@ -151,7 +151,7 @@ class UiState:
             "vehicle": {"speedKmh": self.speed, "rpm": self.rpm, "throttlePercent": self.throttle,
                         "drivingScore": self.driving, "obd": self.obd},
             "interventions": {"audioActive": self.outputs_on, "vibrationActive": self.outputs_on},
-            "devices": {"esp32": "online" if self.esp_linked else "offline",
+            "devices": {"module": "online" if self.esp_linked else "offline",
                         "obd": "online" if self.obd_ok else "offline",
                         "camera": None if self.camera_ok is None else ("online" if self.camera_ok else "offline")},
             "raw": d,
@@ -177,7 +177,7 @@ def calib_fields(c: Optional[dict]) -> dict:
 
 
 def state_from_live(status: dict, stale_s: float = 5.0, now: Optional[float] = None) -> UiState:
-    """UiState from drifts.live's /status.json (ESP32 link + camera pipeline)."""
+    """UiState from drifts.live's /status.json (camera pipeline, plus the driving module if linked)."""
     now = time.time() if now is None else now
     esp = status.get("esp") or {}
     updated = esp.get("updated")
@@ -188,6 +188,16 @@ def state_from_live(status: dict, stale_s: float = 5.0, now: Optional[float] = N
     face = status.get("face") or {}
     eyes = {"open": "open", "closed": "closed"}.get(eye.get("state"))
     pose_on = bool(pose.get("enabled")) or bool(status.get("face"))
+    if not linked:
+        # No driving module: the Pi's own score (the face) and its own drowsy alert, which
+        # also runs the Pi's buzzer and motors ([alert] outputs = "pi")
+        pi_out = esp.get("pi_out") or {}
+        score = eye.get("score")
+        alert = bool(status.get("drowsy_sent")) or bool(pi_out.get("alert"))
+        band = band_for(score, alert=alert)
+        esp = {"score": score, "alert": alert,
+               "lvl": {NORMAL: "OK", CAUTION: "CAUTION", HIGH: "LOW"}.get(band)}
+        fresh = True
     st = state_from_status(esp, linked=linked, fresh=fresh,
                            vision=True, camera_ok=status.get("error") is None and not status.get("camera_note"),
                            face_found=eyes is not None or bool(pose.get("found")),
@@ -196,6 +206,6 @@ def state_from_live(status: dict, stale_s: float = 5.0, now: Optional[float] = N
                            calibrated=bool(pose.get("calibrated")) if pose_on else None,
                            **{"calib_progress": pose.get("calib_progress") if pose_on else None,
                               **calib_fields(status.get("calib_ui"))},
-                           demo=esp.get("link") == "simulated")
+                           demo=(status.get("esp") or {}).get("link") == "simulated")
     st.t = now
     return st

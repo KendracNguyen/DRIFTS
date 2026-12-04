@@ -9,6 +9,11 @@ Every wire, as of **ESP32 firmware v21** and **schematic rev 7**:
 
 ![DRIFTS ESP32-C6 pinout](pinout.svg)
 
+> **Alert outputs moved to the Pi** (`config.toml [alert] outputs = "pi"`): the motors
+> and the buzzer now take their data from Pi pin 32 (GPIO 12) and pin 33 (GPIO 13),
+> ground on pin 34. See [`pi-alert-outputs-plan.md`](pi-alert-outputs-plan.md). The
+> ESP32 rows for GPIO 10 / 11 / 18 below apply only with `outputs = "esp"`.
+
 Whole-system drawing: [`drawings/DRIFTS_Schematic_rev8.pdf`](drawings/DRIFTS_Schematic_rev8.pdf)
 (PNG alongside). Both drawings are generated:
 `python Hardware/drawings/draw_schematic.py` and `python Hardware/drawings/draw_pinout.py`.

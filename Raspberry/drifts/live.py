@@ -595,6 +595,8 @@ class Pipeline:
         st["wifi"] = self.wifi()
         st["whisplay"] = self.whisplay
         st["lcd_theme"] = getattr(self.whisplay_ui, "theme", None)
+        out = getattr(self.link, "outputs", None)             # [alert] outputs = "pi"
+        st["buzzer_pattern"] = getattr(out, "buzzer_pattern", None)
         st["guided"] = self.guided.snapshot(time.time())
         st["profile"] = (self.profile or {}).get("name")
         st["driver"] = self.driver
@@ -734,7 +736,13 @@ def make_handler(pipe: Pipeline):
         def do_GET(self):
             path = urlparse(self.path).path
             if path == "/":
-                # Read per request: edits to dashboard.html show on refresh.
+                # The DRIFTS app is the Pi's home page (the same app as app.driftsdriver.com)
+                self.send_response(302)
+                self.send_header("Location", "/app/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif path == "/dashboard":
+                # The old developer dashboard. Read per request: edits show on refresh.
                 self._send(200, PAGE_FILE.read_bytes(), "text/html; charset=utf-8")
             elif path == "/history.json":
                 h = list(pipe.history)
@@ -942,6 +950,13 @@ def make_handler(pipe: Pipeline):
                     mode = "light" if ui.theme == "dark" else "dark"
                 ui.set_theme(mode)                  # no banner: the change shows on the screen itself
                 self._send(200, json.dumps({"theme": ui.theme}).encode(), "application/json")
+            elif u.path == "/buzzer_pattern" and q.get("mode", [""])[0] in ("beeping", "constant"):
+                out = getattr(pipe.link, "outputs", None)
+                if out is None:
+                    self._send(409, b'the Pi does not drive the buzzer: set [alert] outputs = "pi"', "text/plain")
+                    return
+                pattern = out.set_buzzer_pattern(q["mode"][0])
+                self._send(200, json.dumps({"buzzer_pattern": pattern}).encode(), "application/json")
             elif u.path == "/glasses" and hasattr(pipe.camera, "set_glasses_mode"):
                 pipe.camera.set_glasses_mode(q.get("mode", ["auto"])[0])
                 self._send(200, b"ok", "text/plain")
@@ -1036,6 +1051,8 @@ def build(args) -> Pipeline:
         cfg.camera.fps = args.camera_fps
     link = make_link(args.esp, port=args.port, ble_name=cfg.ble.device_name, ble_address=cfg.ble.address,
                      listen_only=args.listen_only)
+    from drifts.actuators import wrap_link
+    link = wrap_link(link, cfg.alert)          # [alert] outputs = "pi": the Pi drives the motors / buzzer
     link.start()
 
     if args.pose == "imx500":
@@ -1152,7 +1169,7 @@ APP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "te
 ICON_DIR = Path(__file__).with_name("static") / "icons"
 # "Add to Home Screen": the DRIFTS icon and name, full screen like an app
 WEB_MANIFEST = {
-    "name": "DRIFTS", "short_name": "DRIFTS", "start_url": "/", "display": "standalone",
+    "name": "DRIFTS", "short_name": "DRIFTS", "start_url": "/app/", "display": "standalone",
     "background_color": "#3B0008", "theme_color": "#650E20",
     "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
               {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}],

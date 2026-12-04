@@ -2,16 +2,17 @@
 
 The Whisplay HAT (Hardware/whisplay-hat.md) is the driver-facing part of
 DRIFTS: a 1.69" 240 x 280 colour LCD, an RGB LED, a speaker and a button.
-What it shows comes from the ESP32's 1 Hz BLE status (alert score, level,
-driving score, OBD state). The ESP32 keeps the buzzer and motors, so the
-alert still works if the Pi is down.
+What it shows is the Pi's own alertness score (the camera's face score and
+its drowsy alert, drifts/ui_model.py), the same alert that runs the buzzer and
+motors on the Pi (drifts/actuators.py). With the optional driving module linked
+(OBD-II), its combined score is shown instead.
 
     python -m drifts.whisplay_ui --demo          # on the Pi: cycle OK -> Level 1 -> Level 2 on the HAT
     python -m drifts.whisplay_ui --demo --sim    # anywhere: writes the screens as PNGs instead
     python -m drifts.whisplay_ui --gallery       # every screen as a PNG + one contact sheet
 
 In the car it runs inside `python -m drifts` (drifts/app.py) when
-[whisplay] enabled = true in config.toml: ESP32 data only. With the camera
+[whisplay] enabled = true in config.toml: driving-module data only. With the camera
 pipeline, `python -m drifts.live --face mesh --esp uart --whisplay` adds the
 eye, blink and head-pose readings.
 
@@ -20,15 +21,15 @@ the driver chooses happens in the phone app; the LCD follows.
 
 What it does:
   screen  welcome while starting, then the alertness score on its own (a ring
-          gauge, green / yellow / red by the ESP32's level, drifts/ui_model.py).
+          gauge, green / yellow / red by the alert level, drifts/ui_model.py).
           It changes by itself:
             calibration  while a calibration started in the phone app runs
                          (quick road pose, the 9-pose profile or the accuracy
                          test), then "Calibration complete" for 3 s
             I am awake   when an alert has lasted awake_after_s: asks the driver
                          to say "I am awake" (Level 3 check-in), awake_window_s
-  LED     green = linked, yellow = Intervention 1, red 1 s/1 s = Intervention 2,
-          red slow blink = connection lost, blue = starting
+  LED     green = OK, yellow = Intervention 1, red 1 s/1 s = Intervention 2,
+          red slow blink = no score (camera lost), blue = starting
   voice   the clips in Voice/clips (Voice/phrases.json) on level changes,
           lost links, a finished calibration and the awake check, played on
           the HAT's speaker
@@ -38,7 +39,7 @@ What it does:
           awake_check (shows the awake screen) or none.
           During an alert or the awake check any press confirms "I'm awake"
           (the backup until the voice reply is built). A press never silences
-          the ESP32's buzzer or motors.
+          the buzzer or motors.
 
 Pure parts (render, led_color, VoiceDirector, ButtonDecoder) are tested in
 tests/test_whisplay_ui.py without the HAT.
@@ -118,8 +119,8 @@ def led_color(st: UiState, now: float, booted: bool = True) -> tuple:
         return (0, 0, 120)                                   # blue while starting
     if st.tier >= 2:
         return (255, 0, 0) if (now % 2.0) < 1.0 else (0, 0, 0)   # with the buzzer's 1 s / 1 s
-    if not st.esp_linked or not st.obd_ok:
-        return (255, 0, 0) if (now % 1.0) < 0.5 else (0, 0, 0)   # connection lost: slow red blink
+    if st.score is None:
+        return (255, 0, 0) if (now % 1.0) < 0.5 else (0, 0, 0)   # no score (camera lost): slow red blink
     if st.tier == 1:
         return (255, 170, 0)
     return (0, 200, 40)
@@ -256,7 +257,7 @@ def icon(c: Canvas, name: str, x: float, y: float, col=None, s: float = 16, bg=N
         for sx in (-1, 1):
             c.line([(x + sx * h * .7, y - h * .45), (x + sx * h * .9, y - h * .15), (x + sx * h * .7, y + h * .15),
                     (x + sx * h * .9, y + h * .45)], fill=col, width=w * .8)
-    elif name == "link":                     # radio waves: the ESP32 Bluetooth link
+    elif name == "link":                     # radio waves: a Bluetooth link
         c.circle(x, y + h * .55, w * .8, fill=col)
         c.arc(x, y + h * .55, h * .55, 225, 315, col, w)
         c.arc(x, y + h * .55, h * 1.05, 225, 315, col, w)
@@ -340,8 +341,9 @@ def header(c: Canvas, st: UiState) -> None:
         x = 14 + c.width("DRIFTS", 18, 700) + 6
         c.rrect(x, 8, x + 36, 22, 4, fill=(255, 255, 255))
         c.text(x + 18, 15, "DEMO", 9, 700, MAROON, "mm")
-    for name, ok, x in (("link", st.esp_linked, w - 44), ("car", st.obd_ok, w - 18)):
-        icon(c, name, x, 15, ON_BAR if ok else (200, 150, 160), 15, bg=MAROON)
+    if st.esp_linked:                                       # the optional driving module: OBD-II
+        x, ok = w - 18, st.obd_ok
+        icon(c, "car", x, 15, ON_BAR if ok else (200, 150, 160), 15, bg=MAROON)
         if not ok:
             c.line([(x - 8, 22), (x + 8, 8)], fill=RED, width=1.8)
 
@@ -352,9 +354,10 @@ def header_bar(c: Canvas, text: str) -> None:
     grad = Image.new("RGB", (2, 1))
     grad.putpixel((0, 0), MAROON_DEEP)
     grad.putpixel((1, 0), MAROON)
-    c.img.paste(grad.resize((W * S, 30 * S), Image.BILINEAR), (0, 0))
+    w = c.size[0]                                   # the whole width: 240, or 280 in landscape
+    c.img.paste(grad.resize((w * S, 30 * S), Image.BILINEAR), (0, 0))
     c.text(12, 15, "DRIFTS", 18, 700, ON_BAR, "lm")
-    c.text(228, 15, text, 13, 600, ON_BAR, "rm")
+    c.text(w - 12, 15, text, 13, 600, ON_BAR, "rm")
 
 
 def title(c: Canvas, text: str, y: float = 47, ico: Optional[str] = None) -> None:
@@ -584,8 +587,11 @@ def view_calibration(c: Canvas, st: UiState, ctx: dict) -> None:
 def _score_rows(st: UiState) -> list:
     band = st.band
     if band == UNAVAILABLE:
-        return [("link", "ESP32 linked: no score yet" if st.esp_linked else "Waiting for the ESP32"),
-                ("car", "OBD: linked" if st.obd_ok else "OBD: not linked")]
+        if st.vision and st.camera_ok is False:
+            first = ("eye", "Waiting for the camera")
+        else:
+            first = ("eye", "Look at the camera")
+        return [first, ("person", "Calibrate in the DRIFTS app")]
     if band == HIGH:
         return [("vibe", "Intervention active" if st.outputs_on else "Intervention pending"),
                 ("speaker", "Audio + vibration")]
@@ -850,7 +856,7 @@ class VoiceDirector:
     """What to say, and when (same rules as Docs/voice.md):
     READY at start; LEVEL1 / LEVEL2 on entering a level (LEVEL2 again every
     repeat_s while it lasts, unless acknowledged); RECOVERED back to OK;
-    OBD_LOST / ESP_LOST when a link that was up drops for lost_s."""
+    OBD_LOST when the OBD-II link that was up drops for lost_s."""
 
     def __init__(self, repeat_s: float = 60.0, lost_s: float = 5.0, ready_after_s: float = 3.0,
                  ready_name: Optional[str] = "READY"):
@@ -862,7 +868,7 @@ class VoiceDirector:
         self.last_l2 = 0.0
         self.ack_until = 0.0
         self.pending: Optional[str] = None
-        self._links = {"OBD_LOST": [False, None, False], "ESP_LOST": [False, None, False]}  # seen, down_since, said
+        self._links = {"OBD_LOST": [False, None, False]}  # seen, down_since, said
 
     def queue(self, name: str) -> None:
         if PRIORITY.get(name, 2) >= PRIORITY.get(self.pending, 0 if self.pending is None else 2):
@@ -908,7 +914,6 @@ class VoiceDirector:
         elif tier == 2 and now - self.last_l2 >= self.repeat_s and now >= self.ack_until:
             self.queue("LEVEL2")
             self.last_l2 = now
-        self._link("ESP_LOST", st.esp_linked, now)
         if st.esp_linked:
             self._link("OBD_LOST", st.obd_ok, now)
         if playing or self.pending is None:
@@ -1087,7 +1092,7 @@ class ButtonDecoder:
 ACTIONS = ("brightness", "brightness_up", "brightness_down", "theme", "repeat_voice", "calibrate", "awake_check",
            "shutdown", "none")
 SHUTDOWN_S = 3.0          # "Shutting down" on screen (and the voice) before the Pi powers off
-MOVING_KMH = 5.0          # no shutdown above this speed (the ESP32's fail-safe would drop a later alert)
+MOVING_KMH = 5.0          # no shutdown above this speed (the alert would stop with it)
 
 
 def power_off() -> Optional[str]:
@@ -1462,7 +1467,7 @@ class WhisplayUI:
             did = "awake confirmed"
         elif st.tier >= 1 and event in ("short", "double"):
             # Safety: during an alert a press acknowledges ("I'm awake"). It pauses
-            # the voice repeat only; the ESP32's buzzer and motors keep going.
+            # the voice repeat only; the buzzer and motors keep going.
             self.voice.acknowledge(now)
             log.info("[UI] Driver acknowledged the alert")
             self._flash("Acknowledged", now)

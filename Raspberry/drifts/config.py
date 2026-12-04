@@ -104,6 +104,31 @@ class WhisplayConfig:
 
 
 @dataclass
+class AlertConfig:
+    """Where the seat motors and the buzzer are wired (Hardware/pi-alert-outputs-plan.md).
+
+    "esp": on the ESP32 (GPIO 10 / 11 / 18), the Pi only sends DROWSY.
+    "pi":  on the Pi's own GPIOs (drifts/actuators.py); the ESP32 still gets every command.
+    """
+    outputs: str = "esp"
+    motor_pin: int = 12                        # BCM GPIO 12 = pin 32 (plain Whisplay HAT; Joy HAT: 16)
+    buzzer_pin: int = 13                       # BCM GPIO 13 = pin 33 (plain Whisplay HAT; Joy HAT: 26 is taken, use 7)
+    buzzer_kind: str = "active_low"            # active_low (3-pin LOW-trigger module), active_high, piezo
+    buzzer_pattern: str = "beeping"            # during an alert: "beeping" (1 s on / 1 s off) or "constant"
+    piezo_hz: int = 4000                       # tone for a bare piezo (buzzer_kind = "piezo")
+    motor_duty: int = 100                      # motor strength, % (100 = full, no PWM)
+    motor_pwm_hz: int = 200                    # PWM rate when motor_duty < 100
+    max_alert_s: float = 20.0                  # an alert stops this long after the last DROWSY
+    gpiochip: int = 0                          # /dev/gpiochip0 on a Pi Zero 2 W (Pi 5: 4)
+
+    def __post_init__(self):
+        if self.outputs not in ("esp", "pi"):
+            raise ValueError('[alert] outputs must be "esp" or "pi"')
+        if self.buzzer_pattern not in ("beeping", "constant"):
+            raise ValueError('[alert] buzzer_pattern must be "beeping" or "constant"')
+
+
+@dataclass
 class Config:
     link: LinkConfig = field(default_factory=LinkConfig)
     ble: BleConfig = field(default_factory=BleConfig)
@@ -111,6 +136,7 @@ class Config:
     detector: DetectorConfig = field(default_factory=DetectorConfig)
     power: PowerConfig = field(default_factory=PowerConfig)
     whisplay: WhisplayConfig = field(default_factory=WhisplayConfig)
+    alert: AlertConfig = field(default_factory=AlertConfig)
 
 
 # Keys that were removed: still accepted in an older config.toml, and ignored.

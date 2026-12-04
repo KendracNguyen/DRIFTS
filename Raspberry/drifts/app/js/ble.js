@@ -1,7 +1,7 @@
-// Bluetooth output to the DRIFTS module (ESP32 / Raspberry Pi).
+// Bluetooth output to the DRIFTS module.
 
 // ============================================================================
-// BLUETOOTH OUTPUT: DRIFTS MODULE (ESP32 / RASPBERRY PI) VIA WEB BLUETOOTH
+// BLUETOOTH OUTPUT: DRIFTS MODULE VIA WEB BLUETOOTH
 // ----------------------------------------------------------------------------
 // Uses the Nordic UART Service UUIDs so generic BLE tools (nRF Connect, etc.)
 // can also see the messages. Every message is short ASCII (< 20 bytes):
