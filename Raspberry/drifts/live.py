@@ -957,6 +957,15 @@ def make_handler(pipe: Pipeline):
                     return
                 pattern = out.set_buzzer_pattern(q["mode"][0])
                 self._send(200, json.dumps({"buzzer_pattern": pattern}).encode(), "application/json")
+            elif u.path == "/intervention":
+                # The phone app's own seat / audio interventions (its score, the full-screen alarm,
+                # the Sensors Test buttons): refreshed about once a second, off 3 s after it stops
+                out = getattr(pipe.link, "outputs", None)
+                if out is None:
+                    self._send(409, b'the Pi does not drive the buzzer: set [alert] outputs = "pi"', "text/plain")
+                    return
+                out.app_outputs(q.get("seat", ["0"])[0] == "1", q.get("audio", ["0"])[0] == "1")
+                self._send(200, json.dumps(out.snapshot()).encode(), "application/json")
             elif u.path == "/glasses" and hasattr(pipe.camera, "set_glasses_mode"):
                 pipe.camera.set_glasses_mode(q.get("mode", ["auto"])[0])
                 self._send(200, b"ok", "text/plain")
