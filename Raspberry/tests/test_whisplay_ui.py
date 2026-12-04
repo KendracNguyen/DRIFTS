@@ -62,8 +62,9 @@ def test_led_colours():
     assert led_color(st(62, "CAUTION"), 0.1) == (255, 170, 0)       # Level 1
     l2 = [led_color(st(30, "LOW", alert=True), t) for t in (0.5, 1.5)]
     assert l2 == [(255, 0, 0), (0, 0, 0)]                           # 1 s on / 1 s off with the buzzer
-    lost = [led_color(st(obd="scanning"), t) for t in (0.2, 0.7)]
-    assert lost == [(255, 0, 0), (0, 0, 0)]                         # connection lost: slow red blink
+    assert led_color(st(obd="scanning"), 0.2) == (0, 200, 40)       # no OBD-II: still green (it's optional)
+    lost = [led_color(st(None, linked=False), t) for t in (0.2, 0.7)]
+    assert lost == [(255, 0, 0), (0, 0, 0)]                         # no score (camera lost): slow red blink
 
 
 def test_render_every_view_and_state():
@@ -235,7 +236,7 @@ def test_voice_lost_links_once():
     assert v.update(st(obd="scanning"), 7.0, False) == "OBD_LOST"
     assert v.update(st(obd="scanning"), 60.0, False) is None                # said once
     v.update(st(linked=False), 61.0, False)
-    assert v.update(st(linked=False), 67.0, False) == "ESP_LOST"
+    assert v.update(st(linked=False), 67.0, False) is None                  # no driving module: nothing to say
 
 
 def test_button_decoder():
@@ -617,3 +618,25 @@ def test_lcd_draws_landscape_after_the_welcome_when_rotated():
     portrait.tick(st(), 0.0)
     portrait.tick(st(), 5.0)
     assert portrait.board.frame.size == (W, H)                         # rotate 0: portrait as before
+
+
+def test_no_driving_module_uses_the_pi_score():
+    from drifts.ui_model import state_from_live
+    now = 1000.0
+    base = {"esp": {"link": "disconnected"}, "eye": {"state": "open", "score": 88}, "pose": {}}
+    s = state_from_live(base, now=now)
+    assert s.score == 88 and s.band == "normal" and not s.esp_linked
+    s = state_from_live({**base, "eye": {"state": "closed", "score": 40}, "drowsy_sent": True}, now=now)
+    assert s.band == "high" and s.alert
+    s = state_from_live({**base, "esp": {"link": "disconnected", "pi_out": {"alert": True}}}, now=now)
+    assert s.alert
+    s = state_from_live({**base, "eye": {"state": "no_face", "score": None}}, now=now)
+    assert s.band == "unavailable"
+
+
+def test_no_score_screen_never_mentions_the_esp32():
+    from drifts.whisplay_ui import _score_rows
+    from drifts.ui_model import BANDS
+    s = st(None, linked=False)
+    text = " ".join(t for _, t in _score_rows(s)) + BANDS["unavailable"]["subtitle"]
+    assert "ESP" not in text.upper()

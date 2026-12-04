@@ -736,7 +736,13 @@ def make_handler(pipe: Pipeline):
         def do_GET(self):
             path = urlparse(self.path).path
             if path == "/":
-                # Read per request: edits to dashboard.html show on refresh.
+                # The DRIFTS app is the Pi's home page (the same app as app.driftsdriver.com)
+                self.send_response(302)
+                self.send_header("Location", "/app/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif path == "/dashboard":
+                # The old developer dashboard. Read per request: edits show on refresh.
                 self._send(200, PAGE_FILE.read_bytes(), "text/html; charset=utf-8")
             elif path == "/history.json":
                 h = list(pipe.history)
@@ -947,7 +953,7 @@ def make_handler(pipe: Pipeline):
             elif u.path == "/buzzer_pattern" and q.get("mode", [""])[0] in ("beeping", "constant"):
                 out = getattr(pipe.link, "outputs", None)
                 if out is None:
-                    self._send(409, b'buzzer on the ESP32: set [alert] outputs = "pi"', "text/plain")
+                    self._send(409, b'the Pi does not drive the buzzer: set [alert] outputs = "pi"', "text/plain")
                     return
                 pattern = out.set_buzzer_pattern(q["mode"][0])
                 self._send(200, json.dumps({"buzzer_pattern": pattern}).encode(), "application/json")
@@ -1163,7 +1169,7 @@ APP_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "te
 ICON_DIR = Path(__file__).with_name("static") / "icons"
 # "Add to Home Screen": the DRIFTS icon and name, full screen like an app
 WEB_MANIFEST = {
-    "name": "DRIFTS", "short_name": "DRIFTS", "start_url": "/", "display": "standalone",
+    "name": "DRIFTS", "short_name": "DRIFTS", "start_url": "/app/", "display": "standalone",
     "background_color": "#3B0008", "theme_color": "#650E20",
     "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
               {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}],

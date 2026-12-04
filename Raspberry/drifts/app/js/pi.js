@@ -99,10 +99,10 @@ function setRaw(id, text, warn) {
 
 // ---- Rig mode (symposium driving rig) vs Car mode (default) ----
 // Rig mode: this browser turns the G29 into a driving score (100 = smooth, from js/wheel.js's
-// anomaly score) and posts it to the Pi once a second; the Pi relays it to the ESP32 over UART
-// as RIG:<n>. The ESP32 then uses the LOWER of its normal alert score and the rig score, so
-// erratic driving in the simulator escalates the alert levels by itself.
-// Car mode: nothing is sent; the ESP32 scores driving from the car (OBD-II + motion) as always.
+// anomaly score) and posts it to the Pi once a second (RIG:<n>); with the driving module
+// linked, the LOWER of its alert score and the rig score counts, so erratic driving in the
+// simulator escalates the alert levels by itself.
+// Car mode: nothing is sent; driving is scored from OBD-II.
 const RIG_KEY = 'drifts-drive-mode';
 const RIG = { on: false, sent: 0, synced: false };
 try { RIG.on = localStorage.getItem(RIG_KEY) === 'rig'; } catch (e) {}
@@ -118,7 +118,7 @@ function rigPost(q) {
   }).catch(() => false);
 }
 
-// Tell the Pi (and through it the ESP32) which mode the app is in
+// Tell the Pi which mode the app is in
 async function rigPushMode() {
   if (!piOnline()) return false;
   try {
@@ -166,11 +166,8 @@ function rigRender() {
   const lbl = document.getElementById('drive-mode-src');
   if (lbl) lbl.textContent = piOnline() ? 'Synced with the Pi' : 'This phone';
   const note = document.getElementById('rig-note');
-  if (note) note.textContent = !RIG.on
-    ? 'Car mode: the car scores the driving (OBD-II and motion through the DRIFTS module, or this phone\'s motion sensors without it).'
-    : !appState.wheelBound ? 'Rig mode: link the G29 wheel (Stage 1b) to score the driving.'
-    : piOnline() ? `Rig mode: G29 driving score ${rigScore()}, sent to the DRIFTS module.`
-    : `Rig mode: G29 driving score ${rigScore()} (this phone only: the Pi is offline).`;
+  if (note) note.textContent = RIG.on ? 'Rig mode: Scores driving from G29 Wheel'
+                                       : 'Car mode: Scores driving from OBD-II';
   const esp = (PI.st && PI.st.esp) || {};
   const linked = esp.link && esp.link !== 'disconnected';
   setRaw('raw-mode', linked && esp.mode ? (esp.mode === 'rig' ? 'Rig' : 'Car') : '--');
@@ -221,7 +218,7 @@ async function setBuzzerPattern(mode) {
 function buzzerRender() {
   const pattern = piOnline() && PI.st ? PI.st.buzzer_pattern : null;
   const row = document.getElementById('row-buzzer-pattern');
-  if (row) row.hidden = !pattern;                     // no Pi, or the buzzer is on the ESP32
+  if (row) row.hidden = !pattern;                     // no Pi, or the Pi doesn't drive the buzzer
   for (const m of ['beeping', 'constant'])
     document.getElementById('btn-buzzer-' + m)?.classList.toggle('selected', pattern === m);
 }

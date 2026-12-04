@@ -107,7 +107,7 @@ function signalsRenderDriving() {
   sigSet('sig-still', on ? sf(appState.steerStillSeconds, 1, ' s') : '--', '', on && appState.steerStillSeconds >= WHEEL_CONFIG.stillSeconds);
   sigSet('sig-drvidx', sf(appState.drivingAnomalyScore, 0, '%'), '29 % of score', appState.drivingAnomalyScore >= 50);
   sigSet('sig-mode', typeof RIG !== 'undefined' && RIG.on ? 'Rig' : 'Car', 'Sensors tab');
-  // the DRIFTS module (ESP32), when the Pi is online
+  // the DRIFTS driving module (OBD-II), when the Pi is online and it is linked
   const esp = (typeof PI !== 'undefined' && piOnline() && PI.st && PI.st.esp) || null;
   const linked = esp && esp.link && esp.link !== 'disconnected';
   document.getElementById('sig-module')?.toggleAttribute('hidden', !linked);

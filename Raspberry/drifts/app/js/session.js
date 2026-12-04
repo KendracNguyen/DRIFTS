@@ -241,7 +241,7 @@ function startLockoutSound() {
   let high = false;
   const tick = () => {
     if (navigator.vibrate) navigator.vibrate([350, 150, 350]);
-    if (moduleOwnsSound()) return;             // the ESP32 / Pi is sounding the alarm
+    if (moduleOwnsSound()) return;             // the DRIFTS Pi / module is sounding the alarm
     high = !high;
     const base = appState.sirenFreq || 880;
     playTone(high ? base * 1.26 : base, 0.32, Math.max(UFAS_CONFIG.lockoutMinVolume, appState.sirenVolume));
