@@ -8,7 +8,8 @@ Moved here from the ESP32 (Hardware/pi-alert-outputs-plan.md). Three wires:
 The pins, the buzzer type and the motor strength are in config.toml [alert].
 
 The Pi copies the ESP32 firmware's patterns (config.h), so the alert feels the same:
-    DROWSY       motors 0.5 s on / 0.3 s off, buzzer 1 s on / 1 s off, until NOT_DROWSY;
+    DROWSY       motors 0.5 s on / 0.3 s off, buzzer 1 s on / 1 s off (or constant: the phone
+                 app's Buzzer pattern, kept in logs/pi_outputs.json), until NOT_DROWSY;
                  never longer than max_alert_s after the last DROWSY (the camera repeats
                  DROWSY while the driver is still drowsy)
     NOT_DROWSY   stop
@@ -28,11 +29,13 @@ Bench test, with the service stopped (sudo systemctl stop drifts):
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import re
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Optional
 
 log = logging.getLogger(__name__)
@@ -46,6 +49,8 @@ ESP_ALERT_FRESH_S = 3.0                  # an ESP32 "alert" older than this is i
 TICK_S = 0.02
 
 BUZZER_KINDS = ("active_low", "active_high", "piezo")
+BUZZER_PATTERNS = ("beeping", "constant")
+STATE_FILE = Path(__file__).resolve().parent.parent / "logs" / "pi_outputs.json"
 _TEST_RE = re.compile(r"^TEST:(\d+):(\d+)(?::DC)?$", re.I)
 
 
@@ -126,10 +131,14 @@ class PiActuators:
     only when it changes.
     """
 
-    def __init__(self, cfg, pins=None, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, cfg, pins=None, clock: Callable[[], float] = time.monotonic,
+                 state_file: Optional[Path] = STATE_FILE):
         if cfg.buzzer_kind not in BUZZER_KINDS:
             raise ValueError(f"[alert] buzzer_kind must be one of {', '.join(BUZZER_KINDS)}")
         self.cfg = cfg
+        self.state_file = state_file
+        self.buzzer_pattern = cfg.buzzer_pattern
+        self._load_state()
         self.pins = pins if pins is not None else open_pins(cfg.gpiochip)
         self._clock = clock
         self._lock = threading.Lock()
@@ -172,6 +181,30 @@ class PiActuators:
         self.apply()
         return True
 
+    # -- the buzzer pattern (phone app: Sensors -> Interventions -> Audio alert) --
+    def _load_state(self) -> None:
+        try:
+            saved = json.loads(self.state_file.read_text()) if self.state_file else {}
+        except (OSError, ValueError):
+            return
+        if saved.get("buzzer_pattern") in BUZZER_PATTERNS:
+            self.buzzer_pattern = saved["buzzer_pattern"]
+
+    def set_buzzer_pattern(self, pattern: str) -> str:
+        if pattern not in BUZZER_PATTERNS:
+            raise ValueError(f"buzzer pattern must be one of {', '.join(BUZZER_PATTERNS)}")
+        with self._lock:
+            self.buzzer_pattern = pattern
+        if self.state_file:
+            try:
+                self.state_file.parent.mkdir(parents=True, exist_ok=True)
+                self.state_file.write_text(json.dumps({"buzzer_pattern": pattern}))
+            except OSError as e:
+                log.warning("Could not save the buzzer pattern: %s", e)
+        log.info("Buzzer pattern: %s", pattern)
+        self.apply()
+        return pattern
+
     def set_esp_alert(self, on: bool) -> None:
         with self._lock:
             if on and not self.esp_alert and not self._camera_alert(self._clock()):
@@ -192,7 +225,7 @@ class PiActuators:
             if self._camera_alert(now) or self.esp_alert:
                 t = now - (self.alert_since or now)
                 motor = (t % (VIB_ON_S + VIB_OFF_S)) < VIB_ON_S
-                buzzer = (t % (BUZZ_ON_S + BUZZ_OFF_S)) < BUZZ_ON_S
+                buzzer = self.buzzer_pattern == "constant" or (t % (BUZZ_ON_S + BUZZ_OFF_S)) < BUZZ_ON_S
                 return Plan(motor, buzzer)
             return Plan(now < self.motor_until, now < self.buzzer_until or now < self.beep_until)
 
@@ -247,6 +280,7 @@ class PiActuators:
         now = self._clock()
         p = self.plan(now)
         return {"motor": p.motor, "buzzer": p.buzzer, "alert": self._camera_alert(now) or self.esp_alert,
+                "buzzer_pattern": self.buzzer_pattern,
                 "esp_alert": self.esp_alert, "pins": {"motor": self.cfg.motor_pin, "buzzer": self.cfg.buzzer_pin},
                 "hardware": not isinstance(self.pins, FakePins)}
 
@@ -318,6 +352,8 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Test the Pi's alert outputs (stop the drifts service first)")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--test", choices=("motor", "buzzer", "both", "alert", "beep"))
+    p.add_argument("--pattern", choices=BUZZER_PATTERNS, help="buzzer pattern for --test alert "
+                   "(default: the one the phone app saved)")
     g.add_argument("--off", action="store_true", help="both outputs off, then exit")
     p.add_argument("--seconds", type=float, default=2.0)
     args = p.parse_args(argv)
@@ -332,6 +368,8 @@ def main(argv=None) -> int:
         print(f"Off: GPIO {cfg.motor_pin} (motors) and GPIO {cfg.buzzer_pin} (buzzer)")
         return 0
     out = PiActuators(cfg)
+    if args.pattern:
+        out.buzzer_pattern = args.pattern           # this run only: the app's saved choice stays
     if isinstance(out.pins, FakePins):
         print("No GPIO here: is this a Pi, and is python3-lgpio installed?")
         return 1
@@ -339,7 +377,8 @@ def main(argv=None) -> int:
     cmd = {"motor": f"TEST:{ms}:0", "buzzer": f"TEST:0:{ms}", "both": f"TEST:{ms}:{ms}",
            "alert": "DROWSY", "beep": "BEEP"}[args.test]
     secs = {"alert": max(args.seconds, 5.0), "beep": BEEP_S}.get(args.test, args.seconds)
-    print(f"{args.test}: motors GPIO {cfg.motor_pin}, buzzer GPIO {cfg.buzzer_pin} ({cfg.buzzer_kind}) "
+    print(f"{args.test}: motors GPIO {cfg.motor_pin}, buzzer GPIO {cfg.buzzer_pin} ({cfg.buzzer_kind}, "
+          f"{out.buzzer_pattern}) "
           f"for {secs:.1f} s")
     out.start()
     out.handle(cmd)

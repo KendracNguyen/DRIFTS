@@ -203,5 +203,29 @@ function lcdRender() {
 }
 
 setInterval(lcdRender, 1000);
+
+// ---- The DRIFTS buzzer's alert pattern (Sensors -> Interventions -> Audio alert).
+// Only when the Pi drives the buzzer: /status.json then has buzzer_pattern. Kept on the Pi.
+async function setBuzzerPattern(mode) {
+  if (!piOnline()) return;
+  try {
+    const r = await fetch(piUrl('/buzzer_pattern?mode=' + mode), { method: 'POST' });
+    if (!r.ok) { logEvent(`[Buzzer] The Pi refused the change (${r.status}).`, 'warn'); return; }
+    const j = await r.json();
+    if (PI.st) PI.st.buzzer_pattern = j.buzzer_pattern;
+    buzzerRender();
+    logEvent(`[Buzzer] ${j.buzzer_pattern === 'constant' ? 'Constant tone' : 'Beeping'} during an alert.`);
+  } catch (e) { logEvent('[Buzzer] Could not reach the Pi.', 'warn'); }
+}
+
+function buzzerRender() {
+  const pattern = piOnline() && PI.st ? PI.st.buzzer_pattern : null;
+  const row = document.getElementById('row-buzzer-pattern');
+  if (row) row.hidden = !pattern;                     // no Pi, or the buzzer is on the ESP32
+  for (const m of ['beeping', 'constant'])
+    document.getElementById('btn-buzzer-' + m)?.classList.toggle('selected', pattern === m);
+}
+
+setInterval(buzzerRender, 1000);
 setInterval(() => { rigTick(); rigRender(); }, 250);
 initPiMode();

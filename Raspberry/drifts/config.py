@@ -114,6 +114,7 @@ class AlertConfig:
     motor_pin: int = 12                        # BCM GPIO 12 = pin 32 (plain Whisplay HAT; Joy HAT: 16)
     buzzer_pin: int = 13                       # BCM GPIO 13 = pin 33 (plain Whisplay HAT; Joy HAT: 26 is taken, use 7)
     buzzer_kind: str = "active_low"            # active_low (3-pin LOW-trigger module), active_high, piezo
+    buzzer_pattern: str = "beeping"            # during an alert: "beeping" (1 s on / 1 s off) or "constant"
     piezo_hz: int = 4000                       # tone for a bare piezo (buzzer_kind = "piezo")
     motor_duty: int = 100                      # motor strength, % (100 = full, no PWM)
     motor_pwm_hz: int = 200                    # PWM rate when motor_duty < 100
@@ -123,6 +124,8 @@ class AlertConfig:
     def __post_init__(self):
         if self.outputs not in ("esp", "pi"):
             raise ValueError('[alert] outputs must be "esp" or "pi"')
+        if self.buzzer_pattern not in ("beeping", "constant"):
+            raise ValueError('[alert] buzzer_pattern must be "beeping" or "constant"')
 
 
 @dataclass

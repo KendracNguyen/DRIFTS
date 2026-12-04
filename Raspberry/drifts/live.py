@@ -595,6 +595,8 @@ class Pipeline:
         st["wifi"] = self.wifi()
         st["whisplay"] = self.whisplay
         st["lcd_theme"] = getattr(self.whisplay_ui, "theme", None)
+        out = getattr(self.link, "outputs", None)             # [alert] outputs = "pi"
+        st["buzzer_pattern"] = getattr(out, "buzzer_pattern", None)
         st["guided"] = self.guided.snapshot(time.time())
         st["profile"] = (self.profile or {}).get("name")
         st["driver"] = self.driver
@@ -942,6 +944,13 @@ def make_handler(pipe: Pipeline):
                     mode = "light" if ui.theme == "dark" else "dark"
                 ui.set_theme(mode)                  # no banner: the change shows on the screen itself
                 self._send(200, json.dumps({"theme": ui.theme}).encode(), "application/json")
+            elif u.path == "/buzzer_pattern" and q.get("mode", [""])[0] in ("beeping", "constant"):
+                out = getattr(pipe.link, "outputs", None)
+                if out is None:
+                    self._send(409, b'buzzer on the ESP32: set [alert] outputs = "pi"', "text/plain")
+                    return
+                pattern = out.set_buzzer_pattern(q["mode"][0])
+                self._send(200, json.dumps({"buzzer_pattern": pattern}).encode(), "application/json")
             elif u.path == "/glasses" and hasattr(pipe.camera, "set_glasses_mode"):
                 pipe.camera.set_glasses_mode(q.get("mode", ["auto"])[0])
                 self._send(200, b"ok", "text/plain")

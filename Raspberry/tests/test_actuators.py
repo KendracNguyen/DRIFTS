@@ -19,7 +19,7 @@ class Clock:
 def make(**kw):
     cfg = AlertConfig(outputs="pi", **kw)
     clock, pins = Clock(), FakePins()
-    return PiActuators(cfg, pins=pins, clock=clock), pins, clock
+    return PiActuators(cfg, pins=pins, clock=clock, state_file=None), pins, clock
 
 
 def test_boot_state_is_off():
@@ -188,3 +188,37 @@ def test_esp_alert_must_be_recent():
 def test_wrap_link_only_when_outputs_on_pi():
     inner = FakeLink()
     assert wrap_link(inner, AlertConfig(outputs="esp")) is inner
+
+
+def test_constant_buzzer_pattern():
+    out, _, clock = make(buzzer_pattern="constant")
+    out.handle("DROWSY")
+    for dt in (0.0, 1.2, 1.9, 5.5):
+        assert out.plan(clock.t + dt).buzzer, dt     # never gaps
+    assert not out.plan(clock.t + 0.6).motor         # the motors still pulse
+    out.handle("NOT_DROWSY")
+    assert not out.plan().buzzer
+
+
+def test_buzzer_pattern_is_saved_and_reloaded(tmp_path):
+    f = tmp_path / "pi_outputs.json"
+    cfg = AlertConfig(outputs="pi")
+    out = PiActuators(cfg, pins=FakePins(), clock=Clock(), state_file=f)
+    assert out.buzzer_pattern == "beeping"
+    out.set_buzzer_pattern("constant")
+    again = PiActuators(cfg, pins=FakePins(), clock=Clock(), state_file=f)
+    assert again.buzzer_pattern == "constant"
+    with pytest.raises(ValueError):
+        out.set_buzzer_pattern("loud")
+    with pytest.raises(ValueError):
+        AlertConfig(buzzer_pattern="loud")
+
+
+def test_pattern_change_takes_effect_during_an_alert():
+    out, pins, clock = make()
+    out.handle("DROWSY")
+    clock.t += 1.5                                    # beeping: a buzzer gap
+    out.apply()
+    assert pins.level[13] == 1
+    out.set_buzzer_pattern("constant")
+    assert pins.level[13] == 0                        # sounding at once

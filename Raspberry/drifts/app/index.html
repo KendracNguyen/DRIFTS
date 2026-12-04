@@ -748,6 +748,14 @@
               <button class="tone-pill" onclick="setSirenTone(1200, 'square', this); saveSettings()">Piercing</button>
             </div>
           </div>
+          <!-- The DRIFTS Pi's buzzer (pin 33): shown when the Pi drives it ([alert] outputs = "pi") -->
+          <div class="audio-ctrl-row" id="row-buzzer-pattern" hidden>
+            <span>DRIFTS buzzer</span>
+            <div class="tone-pills">
+              <button type="button" class="tone-pill" id="btn-buzzer-beeping" onclick="setBuzzerPattern('beeping')">Beeping</button>
+              <button type="button" class="tone-pill" id="btn-buzzer-constant" onclick="setBuzzerPattern('constant')">Constant</button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="intervention-card intv-card" id="intv-card-voice">

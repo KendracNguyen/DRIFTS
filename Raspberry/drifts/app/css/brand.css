@@ -277,3 +277,4 @@ body.hosted .pi-only { display: none !important; }
 .inst-tip button { pointer-events: auto; }
 input[type="range"] { touch-action: pan-y; }
 .setting-row { -webkit-tap-highlight-color: transparent; }
+.audio-ctrl-row[hidden] { display: none; }
