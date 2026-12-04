@@ -38,6 +38,23 @@ Both signals are 3.3 V logic and only feed module inputs (a few mA), so a Pi
 GPIO can drive them safely. **Never wire a motor or the bare piezo's full
 current straight to a GPIO.**
 
+### Final wiring: 12 V motors through the DRV8871 boards (schematic.md §2a)
+
+| From | To | Through / note |
+| --- | --- | --- |
+| Pi **pin 32** (GPIO 12) | **IN1** of both DRV8871 boards | R1 100 Ω; R2 10 kΩ from IN1 to GND (motors off while the Pi boots) |
+| Pi **pin 33** (GPIO 13) | Buzzer module **signal** (S / I/O) | 100 Ω; 10 kΩ from signal to 3V3 (quiet while the Pi boots) |
+| Pi **pin 17** (3V3) | Buzzer module **VCC** | Must be 3V3, not 5V: a 5 V LOW-trigger module never fully switches off from a 3.3 V pin |
+| Pi **pin 34** (GND) | DRV8871 **GND** (logic), buzzer **GND** | The common ground |
+| DRV8871 **IN2** | GND | IN1 high + IN2 low = motors run; both low = off |
+| 12 V supply **+** (fused) | DRV8871 **VM / POWER +** | 12 V never touches the Pi |
+| 12 V supply **−** | DRV8871 **POWER −**, and to the same ground as Pi pin 34 | Shared ground: without it IN1 means nothing to the board |
+| DRV8871 **OUT1 / OUT2** | The 12 V vibration motor leads | Either polarity |
+
+No 3.3 V or 5 V motors are needed: the 12 V motors run from the 12 V supply, and the
+Pi only sends the 3.3 V on/off signal. Keep C1 (100–470 µF) across VM. Config: no change
+(`motor_duty = 100` = full on; below 100 the Pi sends 200 Hz PWM, which the DRV8871 takes).
+
 ## 2. Boot and failure safety
 
 Today the ESP32 switches its outputs off if the Pi goes quiet. On the Pi the
