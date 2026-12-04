@@ -222,3 +222,29 @@ def test_pattern_change_takes_effect_during_an_alert():
     assert pins.level[13] == 1
     out.set_buzzer_pattern("constant")
     assert pins.level[13] == 0                        # sounding at once
+
+
+def test_app_interventions_follow_the_patterns_and_time_out():
+    out, pins, clock = make()
+    out.app_outputs(motor=True, buzzer=False)
+    assert out.plan().motor and not out.plan().buzzer
+    assert not out.plan(clock.t + 0.6).motor               # the motor pattern: 0.5 s on / 0.3 s off
+    clock.t += 2.0
+    out.app_outputs(motor=True, buzzer=True)               # refreshed: the motor pattern carries on
+    assert out.plan().buzzer and out.app_since["motor"] == clock.t - 2.0
+    clock.t += 3.1                                          # the phone stopped refreshing
+    assert not out.plan().motor and not out.plan().buzzer
+    out.app_outputs(motor=False, buzzer=True)
+    out.app_outputs(motor=False, buzzer=False)              # switched off at once
+    assert not out.plan().buzzer
+
+
+def test_app_buzzer_constant_and_stop():
+    out, _, clock = make(buzzer_pattern="constant")
+    out.app_outputs(motor=False, buzzer=True)
+    assert all(out.plan(clock.t + dt).buzzer for dt in (0.0, 1.2, 1.9))
+    out.handle("STOP")
+    assert not out.plan().buzzer
+    out.app_outputs(motor=True, buzzer=True)
+    out.handle("BEEP")
+    assert out.beep_until < clock.t                         # busy: no beep on top

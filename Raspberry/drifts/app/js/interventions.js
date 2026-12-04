@@ -1,7 +1,8 @@
 // Interventions: what DRIFTS does when it sees fatigue.
 //   Seat vibration    the DRIFTS module's motors (Bluetooth / the Pi), or the phone's own
 //                     vibration where the browser allows it (Android; iPhone can't)
-//   Audio alert       the alert chime on the phone speaker (or the module's buzzer)
+//   Audio alert       the alert chime on the phone speaker, and the DRIFTS Pi's buzzer
+//                     (js/pi.js piOutputsTick sends both outputs to the Pi over Wi-Fi)
 //   Voice cmd confirm the DRIFTS Pi's LCD speaker asks "Are you awake?" and listens
 // Seat vibration and audio can be switched off on Sensors; the choice is kept on this phone.
 // The full-screen alarm always sounds and vibrates, whatever is set here (js/session.js).
@@ -62,7 +63,9 @@ function intvStatus(type) {
   const vol = Math.round((appState.sirenVolume ?? 0.7) * 100);
   if (vol <= 1) return { state: 'standby', sub: 'Volume is 0 % • tap to change' };
   const tone = { 660: 'Soft', 880: 'Chime', 1200: 'Piercing' }[appState.sirenFreq] || 'Chime';
-  return { state: 'active', sub: `${moduleOwnsSound() ? 'DRIFTS module buzzer' : 'Phone speaker'} • ${tone} • ${vol} %` };
+  const piBuzzer = pi && PI.st && PI.st.buzzer_pattern;   // the Pi's buzzer sounds too
+  const where = moduleOwnsSound() ? 'DRIFTS module buzzer' : piBuzzer ? 'Phone + DRIFTS buzzer' : 'Phone speaker';
+  return { state: 'active', sub: `${where} • ${tone} • ${vol} %` };
 }
 
 const INTV_LABEL = { active: 'ACTIVE', standby: 'STANDBY', off: 'OFF' };

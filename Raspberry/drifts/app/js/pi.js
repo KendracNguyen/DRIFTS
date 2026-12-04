@@ -224,5 +224,26 @@ function buzzerRender() {
 }
 
 setInterval(buzzerRender, 1000);
+
+// ---- The app's interventions on the Pi's buzzer and seat motors (over Wi-Fi, any phone).
+// Seat vibration / Audio alert from the app's own score, the Sensors Test buttons, and the
+// full-screen alarm (always both). Sent when they change and once a second while on; the Pi
+// switches them off 3 s after the app stops sending. Only when the Pi drives the outputs.
+const PI_OUT = { last: '', sentAt: 0 };
+
+function piOutputsTick() {
+  if (!piOnline() || !PI.st || PI.st.buzzer_pattern == null) { PI_OUT.last = ''; return; }
+  const lock = !!appState.lockoutActive;
+  const seat = lock || !!bleOutputs.seat, audio = lock || !!bleOutputs.audio;
+  const code = `${seat ? 1 : 0}${audio ? 1 : 0}`;
+  const now = Date.now();
+  if (code === PI_OUT.last && (code === '00' || now - PI_OUT.sentAt < 1000)) return;
+  PI_OUT.last = code;
+  PI_OUT.sentAt = now;
+  fetch(piUrl(`/intervention?seat=${seat ? 1 : 0}&audio=${audio ? 1 : 0}`), { method: 'POST' })
+    .catch(() => { PI_OUT.last = ''; });               // try again on the next tick
+}
+
+setInterval(piOutputsTick, 250);
 setInterval(() => { rigTick(); rigRender(); }, 250);
 initPiMode();

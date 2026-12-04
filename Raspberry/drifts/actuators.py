@@ -13,6 +13,8 @@ The Pi copies the ESP32 firmware's patterns (config.h), so the alert feels the s
                  never longer than max_alert_s after the last DROWSY (the camera repeats
                  DROWSY while the driver is still drowsy)
     NOT_DROWSY   stop
+    the phone app's own alerts (POST /intervention?seat=1&audio=1, refreshed about once a
+    second; off 3 s after it stops refreshing): the same patterns
     BEEP         one 1 s beep (ignored during an alert or a test)
     TEST:m:b     motors m ms, buzzer b ms (the phone app's Test buttons)
     STOP         stop everything
@@ -46,6 +48,7 @@ BUZZ_ON_S, BUZZ_OFF_S = 1.0, 1.0         # DROWSY_BUZZ_ON_MS / DROWSY_BUZZ_OFF_M
 BEEP_S = 1.0                             # BEEP_MS
 MAX_TEST_S = 20.0                        # MAX_ALERT_MS caps a TEST too
 ESP_ALERT_FRESH_S = 3.0                  # an ESP32 "alert" older than this is ignored
+APP_HOLD_S = 3.0                         # the phone app's outputs stop if it doesn't refresh them
 TICK_S = 0.02
 
 BUZZER_KINDS = ("active_low", "active_high", "piezo")
@@ -149,6 +152,9 @@ class PiActuators:
         self.esp_alert = False                       # the ESP32's own alert (OBD / driving)
         self.motor_until = self.buzzer_until = 0.0   # TEST
         self.beep_until = 0.0
+        # The phone app's interventions (POST /intervention): kept on while it refreshes them
+        self.app_since: dict = {"motor": None, "buzzer": None}
+        self.app_until: dict = {"motor": 0.0, "buzzer": 0.0}
         self.applied: Optional[Plan] = None
         self.pins.output(cfg.motor_pin, 0)
         self.pins.output(cfg.buzzer_pin, self._buzzer_level(False))
@@ -169,6 +175,7 @@ class PiActuators:
             elif c == "STOP":
                 self.alert_since, self.alert_until = None, 0.0
                 self.motor_until = self.buzzer_until = self.beep_until = 0.0
+                self.app_until = {"motor": 0.0, "buzzer": 0.0}
             elif c == "BEEP":
                 if not self._busy(now):
                     self.beep_until = now + BEEP_S
@@ -205,6 +212,23 @@ class PiActuators:
         self.apply()
         return pattern
 
+    # -- the phone app (its own score, the full-screen alarm, the Sensors Test buttons) --
+    def app_outputs(self, motor: bool, buzzer: bool, hold_s: float = APP_HOLD_S) -> None:
+        """The app's seat / audio interventions. On while refreshed (about once a second)."""
+        now = self._clock()
+        with self._lock:
+            for k, on in (("motor", motor), ("buzzer", buzzer)):
+                if on:
+                    if self.app_since[k] is None or now >= self.app_until[k]:
+                        self.app_since[k] = now             # a fresh start: the pattern begins "on"
+                    self.app_until[k] = now + hold_s
+                else:
+                    self.app_since[k], self.app_until[k] = None, 0.0
+        self.apply()
+
+    def _app_on(self, k: str, now: float) -> bool:
+        return self.app_since[k] is not None and now < self.app_until[k]
+
     def set_esp_alert(self, on: bool) -> None:
         with self._lock:
             if on and not self.esp_alert and not self._camera_alert(self._clock()):
@@ -215,8 +239,8 @@ class PiActuators:
         return self.alert_since is not None and now < self.alert_until
 
     def _busy(self, now: float) -> bool:
-        return (self._camera_alert(now) or self.esp_alert
-                or now < self.motor_until or now < self.buzzer_until)
+        return (self._camera_alert(now) or self.esp_alert or self._app_on("motor", now)
+                or self._app_on("buzzer", now) or now < self.motor_until or now < self.buzzer_until)
 
     # -- what the pins should be --
     def plan(self, now: Optional[float] = None) -> Plan:
@@ -227,7 +251,14 @@ class PiActuators:
                 motor = (t % (VIB_ON_S + VIB_OFF_S)) < VIB_ON_S
                 buzzer = self.buzzer_pattern == "constant" or (t % (BUZZ_ON_S + BUZZ_OFF_S)) < BUZZ_ON_S
                 return Plan(motor, buzzer)
-            return Plan(now < self.motor_until, now < self.buzzer_until or now < self.beep_until)
+            motor = now < self.motor_until
+            buzzer = now < self.buzzer_until or now < self.beep_until
+            if self._app_on("motor", now):
+                motor = motor or ((now - self.app_since["motor"]) % (VIB_ON_S + VIB_OFF_S)) < VIB_ON_S
+            if self._app_on("buzzer", now):
+                buzzer = buzzer or self.buzzer_pattern == "constant" or \
+                    ((now - self.app_since["buzzer"]) % (BUZZ_ON_S + BUZZ_OFF_S)) < BUZZ_ON_S
+            return Plan(motor, buzzer)
 
     def _buzzer_level(self, on: bool) -> int:
         return int(on) if self.cfg.buzzer_kind != "active_low" else int(not on)
@@ -253,6 +284,7 @@ class PiActuators:
         with self._lock:
             self.alert_since, self.alert_until, self.esp_alert = None, 0.0, False
             self.motor_until = self.buzzer_until = self.beep_until = 0.0
+            self.app_since, self.app_until = {"motor": None, "buzzer": None}, {"motor": 0.0, "buzzer": 0.0}
         self.applied = None
         self.apply()
 
@@ -281,6 +313,7 @@ class PiActuators:
         p = self.plan(now)
         return {"motor": p.motor, "buzzer": p.buzzer, "alert": self._camera_alert(now) or self.esp_alert,
                 "buzzer_pattern": self.buzzer_pattern,
+                "app": {"seat": self._app_on("motor", now), "audio": self._app_on("buzzer", now)},
                 "esp_alert": self.esp_alert, "pins": {"motor": self.cfg.motor_pin, "buzzer": self.cfg.buzzer_pin},
                 "hardware": not isinstance(self.pins, FakePins)}
 
