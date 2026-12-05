@@ -605,6 +605,7 @@ class Pipeline:
         st["lcd_theme"] = getattr(self.whisplay_ui, "theme", None)
         out = getattr(self.link, "outputs", None)             # [alert] outputs = "pi"
         st["buzzer_pattern"] = getattr(out, "buzzer_pattern", None)
+        st["sensitivity"] = self.drowsy_trigger.level
         st["guided"] = self.guided.snapshot(time.time())
         st["profile"] = (self.profile or {}).get("name")
         st["driver"] = self.driver
@@ -958,6 +959,10 @@ def make_handler(pipe: Pipeline):
                     mode = "light" if ui.theme == "dark" else "dark"
                 ui.set_theme(mode)                  # no banner: the change shows on the screen itself
                 self._send(200, json.dumps({"theme": ui.theme}).encode(), "application/json")
+            elif u.path == "/sensitivity" and q.get("level", [""])[0] in ("low", "normal", "high"):
+                # The phone's Alert Sensitivity (Profile): how long the camera waits / clears
+                level = pipe.drowsy_trigger.set_sensitivity(q["level"][0])
+                self._send(200, json.dumps({"sensitivity": level}).encode(), "application/json")
             elif u.path == "/buzzer_pattern" and q.get("mode", [""])[0] in ("beeping", "constant"):
                 out = getattr(pipe.link, "outputs", None)
                 if out is None:

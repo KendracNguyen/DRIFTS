@@ -13,8 +13,10 @@ function updateFusionPipeline() {
 
   // 1. Update Stage 1 Sensor Telemetry (phone IMU events arrive via handleDeviceMotion)
   if (appState.hardwareSensorsBound || appState.wheelBound || appState.atsConnected) {
-    appState.drivingAnomalyScore = Math.max(0, appState.drivingAnomalyScore - appState.anomalyDecayRate);
-    appState.motionAnomalyScore = Math.max(0, appState.motionAnomalyScore - appState.anomalyDecayRate);
+    // Fades by time, not per screen refresh (a 120 Hz phone used to recover twice as fast)
+    const fade = appState.anomalyDecayPerSec * Math.min(dt, 0.25);
+    appState.drivingAnomalyScore = Math.max(0, appState.drivingAnomalyScore - fade);
+    appState.motionAnomalyScore = Math.max(0, appState.motionAnomalyScore - fade);
   }
 
   // 1b. Poll the G29 wheel and pedals (adds anomaly impulses on swerves, drift-and-jerk, panic brakes)
@@ -49,7 +51,7 @@ function updateFusionPipeline() {
     appState.eyesClosedFor = face.closed ? (face.closedFor || 0) : 0;
     isEyesClosed = face.closed && appState.eyesClosedFor >= CAMERA_CONFIG.blinkToleranceSec;
     // Looking away only counts after 2 s (mirror and blind-spot checks are shorter)
-    const away = Math.abs(appState.yaw) > 28 || Math.abs(appState.pitch) > 25;
+    const away = Math.abs(appState.yaw) > CAMERA_CONFIG.lookAwayYawDeg || Math.abs(appState.pitch) > CAMERA_CONFIG.lookAwayPitchDeg;
     appState.lookAwaySince = away ? (appState.lookAwaySince || now) : null;
     isLookingAway = away && (now - appState.lookAwaySince) >= CAMERA_CONFIG.lookAwaySec * 1000;
     appState.perclos = typeof face.perclos === 'number' ? Math.round(face.perclos * 100) : 0;
@@ -62,7 +64,8 @@ function updateFusionPipeline() {
   if (isHeadDown) isLookingAway = false;          // its own, stronger alert
 
   // 3. Compute Unified Fusion Alertness Score
-  const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found ? Math.min(35, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
+  const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found
+    ? Math.min(CAMERA_CONFIG.gazeGradedMax, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
   const eyePenalty = (isEyesClosed || isHeadDown) ? 85 : appState.perclos;
   const sensorPenalty = Math.round(appState.drivingAnomalyScore);        // G29 wheel / ATS / car
   const motionPenalty = Math.round(appState.motionAnomalyScore);         // the phone's own motion sensors
@@ -91,7 +94,13 @@ function updateFusionPipeline() {
   // Update Gauge & Status
   let color = '#34C759';
   let statusLabel = 'Driving Normal • Alert';
-  if (appState.liveScore < 45 || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown))) {
+  // Hysteresis: a band starts below its line and ends only a few points above it, so a score
+  // hovering at the line doesn't switch the seat and buzzer on and off
+  const prevBand = appState.scoreBand || 'ok';
+  const redByScore = appState.liveScore < 45 || (prevBand === 'red' && appState.liveScore < 55);
+  const cautionByScore = appState.liveScore < 70 || (prevBand !== 'ok' && appState.liveScore < 78);
+  if (redByScore || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown))) {
+    appState.scoreBand = 'red';
     color = '#FF3B30';
     statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
     setInterventionState('seat', true);
@@ -116,13 +125,15 @@ function updateFusionPipeline() {
     } else {
       setInterventionState('audio', false);
     }
-  } else if (appState.drivingAnomalyScore >= 50 || appState.liveScore < 70) {
+  } else if (appState.drivingAnomalyScore >= 50 || cautionByScore) {
+    appState.scoreBand = 'caution';
     appState.criticalStateStart = null;
     color = '#FF9500';
     statusLabel = 'Erratic driving • Checking the driver';
     setInterventionState('seat', true);
     setInterventionState('audio', false);
   } else {
+    appState.scoreBand = 'ok';
     appState.criticalStateStart = null;
     setInterventionState('seat', false);
     setInterventionState('audio', false);

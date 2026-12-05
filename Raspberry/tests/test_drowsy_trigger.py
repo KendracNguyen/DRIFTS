@@ -1,6 +1,8 @@
 """Camera-confirmed DROWSY / NOT_DROWSY (drifts/drowsy_trigger.py)."""
 
 import sys
+
+import pytest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -72,3 +74,23 @@ def test_face_lost_while_the_head_drops_counts_for_a_while():
     hd2 = HeadDown()
     hd2.update(0.0, True, 2.0)                             # looking ahead, then lost: not head down
     assert not hd2.update(0.2, False, None)
+
+
+def test_sensitivity_levels_change_confirm_and_clear():
+    t = DrowsyTrigger()
+    assert t.level == "high"
+    t.set_sensitivity("low")
+    assert (t.confirm_s, t.clear_s) == (2.5, 1.5)
+    assert t.update(0.0, "drowsy") is None
+    assert t.update(2.0, "drowsy") is None           # high would have alerted at 1.5 s
+    assert t.update(2.6, "drowsy") == "DROWSY"
+    assert t.update(3.0, "alert") is None
+    assert t.update(4.6, "alert") == "NOT_DROWSY"    # clears after 1.5 s
+    with pytest.raises(ValueError):
+        t.set_sensitivity("max")
+
+
+def test_head_down_ignores_low_sensitivity_wait():
+    t = DrowsyTrigger()
+    t.set_sensitivity("low")
+    assert t.update(0.0, "drowsy", urgent=True) == "DROWSY"
