@@ -21,9 +21,22 @@ from __future__ import annotations
 from typing import Optional
 
 
+# The phone app's Alert Sensitivity (Profile, js/sensitivity.js): confirm_s / clear_s per level
+SENSITIVITY = {"high": (1.5, 3.0), "normal": (2.0, 2.0), "low": (2.5, 1.5)}
+
+
 class DrowsyTrigger:
+    def set_sensitivity(self, level: str) -> str:
+        """Low waits longer before alerting and stops sooner. Head-down stays immediate."""
+        if level not in SENSITIVITY:
+            raise ValueError(f"sensitivity must be one of {sorted(SENSITIVITY)}")
+        self.confirm_s, self.clear_s = SENSITIVITY[level]
+        self.level = level
+        return level
+
     def __init__(self, confirm_s: float = 1.5, repeat_s: float = 10.0, clear_s: float = 3.0):
         self.confirm_s, self.repeat_s, self.clear_s = confirm_s, repeat_s, clear_s
+        self.level = next((k for k, v in SENSITIVITY.items() if v == (confirm_s, clear_s)), None)
         self.drowsy_since: Optional[float] = None
         self.alert_since: Optional[float] = None
         self.last_sent: Optional[float] = None

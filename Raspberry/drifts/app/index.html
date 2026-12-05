@@ -873,8 +873,19 @@
       <div class="section-label">Driving Alert Preferences</div>
       <div class="setting-row">
         <div style="padding-right: 10px;">
+          <div class="setting-label">Alert Sensitivity</div>
+          <div class="setting-sub" id="sensitivity-sub">How easily alerts fire and how fast the score recovers</div>
+        </div>
+        <select class="setting-select" id="sel-sensitivity" onchange="setSensitivity(this.value)" aria-label="Alert sensitivity">
+          <option value="low">Low (sim rig)</option>
+          <option value="normal" selected>Normal</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <div style="padding-right: 10px;">
           <div class="setting-label">Full-Screen Alarm</div>
-          <div class="setting-sub">Each camera alert lowers the score 25 pts; recovers ~5 pts/min</div>
+          <div class="setting-sub" id="lockout-sub">Each camera alert lowers the score 25 pts; recovers ~5 pts/min</div>
         </div>
         <select class="setting-select" id="sel-lockout-alerts" onchange="updateUfasAlertLine(); saveSettings()" aria-label="Camera alerts before the full-screen alarm">
           <option value="3">After 3 alerts</option>
@@ -1018,6 +1029,7 @@
 <script src="js/phoneface.js"></script>
 <script src="js/vision.js"></script>
 <script src="js/fusion.js"></script>
+<script src="js/sensitivity.js"></script>
 <script src="js/interventions.js"></script>
 <script src="js/devmode.js"></script>
 <script src="js/maintenance.js"></script>

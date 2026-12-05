@@ -18,7 +18,7 @@ const appState = {
   gyroRate: 0.0,
   drivingAnomalyScore: 0, // 0 - 100, from the G29 wheel / ATS / car (opens a camera check above 50)
   motionAnomalyScore: 0,  // 0 - 100, from the phone's own motion sensors: measured, < 1 % of the score
-  anomalyDecayRate: 1.15,
+  anomalyDecayPerSec: 69,       // driving / motion anomaly fades this many points a second
 
   // Stage 2: Face Detection (MediaPipe Live Camera)
   visionActive: false,

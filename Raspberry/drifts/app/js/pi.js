@@ -118,6 +118,13 @@ function rigPost(q) {
   }).catch(() => false);
 }
 
+// Tell the Pi the Alert Sensitivity (Profile): its camera alert waits / clears by the same level
+async function piPushSensitivity() {
+  if (!piOnline() || typeof SENS === 'undefined') return false;
+  try { return (await fetch(piUrl('/sensitivity?level=' + SENS.level), { method: 'POST' })).ok; }
+  catch (e) { return false; }
+}
+
 // Tell the Pi which mode the app is in
 async function rigPushMode() {
   if (!piOnline()) return false;
@@ -157,6 +164,7 @@ function rigRender() {
   if (piOnline() && PI.st && !RIG.synced) {
     RIG.synced = true;
     if (PI.st.drive_mode && (PI.st.drive_mode.mode === 'rig') !== RIG.on) rigPushMode();
+    if ('sensitivity' in PI.st && typeof SENS !== 'undefined' && PI.st.sensitivity !== SENS.level) piPushSensitivity();
   }
   if (!piOnline()) RIG.synced = false;
   document.getElementById('mode-car')?.classList.toggle('on', !RIG.on);

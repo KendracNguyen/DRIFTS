@@ -85,8 +85,11 @@ function handleArrivedSafely() {
 // Eye closures shorter than this are treated as normal blinks: they don't reset
 // the 7 s verification timer and don't trigger an alert. Longer closures do.
 const CAMERA_CONFIG = {
-  blinkToleranceSec: 0.5,
-  lookAwaySec: 2.0,             // eyes off the road this long counts (mirror checks are shorter)
+  blinkToleranceSec: 0.5,       // * eyes closed longer than this is not a blink
+  lookAwaySec: 2.0,             // * eyes off the road this long counts (mirror checks are shorter)
+  lookAwayYawDeg: 28,           // * head turned further than this = looking away...
+  lookAwayPitchDeg: 25,         // * ...or tilted up / down further than this
+  gazeGradedMax: 35,            // * small head turns (past 10 deg) cost up to this many points (0 = off)
   // Head dropped forward (pitch + = down, from the calibrated road pose): ALWAYS an alert,
   // at once (seat + buzzer, no 1 s wait), whatever the other settings. Same rule on the Pi
   // (drifts/drowsy_trigger.py HeadDown).
@@ -96,10 +99,13 @@ const CAMERA_CONFIG = {
   headLostSec: 10               // ...for this long (then it's "no face": the driver out of view)
 };
 
+// The numbers marked * are set by the Alert Sensitivity preset (js/sensitivity.js)
 const UFAS_CONFIG = {
-  penaltyPerCameraAlert: 25,
-  recoveryPointsPerMin: 5,      // 75 -> 100 takes about 5 minutes of calm driving
-  recoveryMaxAnomaly: 25,       // no recovery while Stage 1 sensors are still agitated
+  penaltyPerCameraAlert: 25,    // *
+  recoveryWaitSec: 60,          // * no camera alert this long before the score climbs back
+  recoveryPointsPerMin: 5,      // * 75 -> 100 takes about 5 minutes of calm driving
+  recoveryMaxAnomaly: 25,       // the wheel / sensors count as "still agitated" above this...
+  recoveryWhileAgitated: 0,     // * ...and recovery then runs at this fraction (0 = waits)
   safeHoldMs: 7000,
   lockoutMinVolume: 0.6         // the lockout alarm ignores a volume slider set lower than this
 };
@@ -187,12 +193,13 @@ function applyCameraAlertPenalty(sourceCode, reasonText = '') {
 // Slow climb back toward 100 while things are calm
 function recoverUfasCeiling(dt) {
   // The camera watches the whole drive now, so recovery waits for a calm minute instead:
-  // no alarm in progress and no camera alert in the last 60 s.
+  // no alarm in progress and no camera alert for recoveryWaitSec (Alert Sensitivity).
   if (!appState.sessionActive || appState.lockoutActive || appState.criticalStateStart) return;
-  if (performance.now() - (appState.lastCameraAlertAt || -1e9) < 60000) return;
-  if (appState.drivingAnomalyScore > UFAS_CONFIG.recoveryMaxAnomaly) return;
+  if (performance.now() - (appState.lastCameraAlertAt || -1e9) < UFAS_CONFIG.recoveryWaitSec * 1000) return;
   if (appState.ufasCeiling >= 100) return;
-  appState.ufasCeiling = Math.min(100, appState.ufasCeiling + (UFAS_CONFIG.recoveryPointsPerMin / 60) * dt);
+  const rate = appState.drivingAnomalyScore > UFAS_CONFIG.recoveryMaxAnomaly ? UFAS_CONFIG.recoveryWhileAgitated : 1;
+  if (rate <= 0) return;
+  appState.ufasCeiling = Math.min(100, appState.ufasCeiling + rate * (UFAS_CONFIG.recoveryPointsPerMin / 60) * dt);
 }
 
 // ---------- Who makes the alarm noise: this phone or the Bluetooth module ----------
