@@ -53,6 +53,7 @@ enabled = false
 driver_dir = "~/Whisplay/runtime"
 audio_device = "default"   # PiSugar's asound.conf sends it to the HAT at 48 kHz (plughw: fails on the ES8389 codec)
 brightness = 70        # 0-100 at first start; then the button's last level
+dimming = "image"      # "image": backlight steady on, colours darkened (no flicker); "pwm": flickers with the camera
 remember_brightness = true
 voice = true
 repeat_s = 60.0        # Level 2 warning repeats this often

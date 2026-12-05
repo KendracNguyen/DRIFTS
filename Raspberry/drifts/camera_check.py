@@ -189,7 +189,7 @@ def open_board(sim: bool):
     if sim:
         return SimBoard()
     cfg = load_config().whisplay
-    b = HatBoard(cfg.driver_dir, cfg.rotate, cfg.joystick)
+    b = HatBoard(cfg.driver_dir, cfg.rotate, cfg.joystick, cfg.dimming)
     b.set_backlight(max(30, cfg.brightness))
     return b
 

@@ -372,7 +372,7 @@ def main(argv=None) -> int:
         else:
             try:
                 from drifts.whisplay_ui import HatBoard
-                board = HatBoard(cfg.driver_dir, cfg.rotate, cfg.joystick)
+                board = HatBoard(cfg.driver_dir, cfg.rotate, cfg.joystick, cfg.dimming)
             except Exception as exc:
                 rep.add("Open the HAT", FAIL, str(exc))
         if board is not None:

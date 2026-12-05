@@ -1184,6 +1184,17 @@ def orient(img, rotate: int):
     return land.rotate(-rotate, expand=True)                 # PIL turns anticlockwise: -rotate is clockwise
 
 
+def dim_image(img, pct: int):
+    """The picture darkened to look like a backlight at pct %. The screen's gamma (about 2.2)
+    makes a value scale of (pct/100)^(1/2.2) look like pct % of the light."""
+    pct = max(1, min(100, int(pct)))
+    if pct >= 100:
+        return img
+    f = (pct / 100) ** (1 / 2.2)
+    lut = [round(i * f) for i in range(256)]
+    return img.convert("RGB").point(lut * 3)
+
+
 class SteadyBacklight:
     """The LCD backlight (GPIO 22, LOW = on) dimmed by lgpio's PWM.
 
@@ -1244,7 +1255,10 @@ def take_backlight(board, lg=None) -> Optional[SteadyBacklight]:
 class HatBoard:
     """PiSugar's WhisplayBoard (github.com/PiSugar/Whisplay, runtime/whisplay.py)."""
 
-    def __init__(self, driver_dir: str, rotate: int = 0, joystick: bool = False):
+    def __init__(self, driver_dir: str, rotate: int = 0, joystick: bool = False, dimming: str = "image"):
+        if dimming not in ("image", "pwm"):
+            raise ValueError(f'[whisplay] dimming = "{dimming}": use "image" or "pwm"')
+        self.dimming, self.level, self._last = dimming, 100, None
         if rotate % 90:
             raise ValueError(f"[whisplay] rotate = {rotate}: use 0, 90, 180 or 270 (degrees clockwise)")
         others = hat_conflicts()
@@ -1258,12 +1272,26 @@ class HatBoard:
         self.backlight = take_backlight(self.b)          # no flicker (SteadyBacklight)
 
     def show(self, img) -> None:
+        self._last = img
+        if self.dimming == "image" and self.level < 100:
+            img = dim_image(img, self.level)
         self.b.draw_image(0, 0, W, H, rgb565(orient(img, self.rotate)))
 
     def set_rgb(self, r, g, b) -> None:
         self.b.set_rgb(r, g, b)
 
     def set_backlight(self, pct: int) -> None:
+        if self.dimming == "image":
+            # The backlight only switches on / off (no PWM to flicker); the brightness is in the picture
+            old, self.level = self.level, max(0, min(100, int(pct)))
+            on = 100 if self.level > 0 else 0
+            if self.backlight is not None:
+                self.backlight.set(on)
+            else:
+                self.b.set_backlight(on)
+            if self.level != old and self.level > 0 and self._last is not None:
+                self.show(self._last)                    # redraw at the new brightness
+            return
         if self.backlight is not None:
             self.backlight.set(pct)
         else:
@@ -1357,7 +1385,7 @@ class WhisplayUI:
         self.sim = sim
         self.actions = {"short": check_action(cfg.button_short), "long": check_action(cfg.button_long),
                         "double": check_action(cfg.button_double), "hold": check_action(cfg.button_hold)}
-        self.board = board or (SimBoard() if sim else HatBoard(cfg.driver_dir, cfg.rotate, cfg.joystick))
+        self.board = board or (SimBoard() if sim else HatBoard(cfg.driver_dir, cfg.rotate, cfg.joystick, cfg.dimming))
         self.speaker = Speaker(cfg.audio_device, sim=sim)
         # The welcome screen says "Welcome to Drifts." itself, so no separate "ready" line
         self.voice = VoiceDirector(repeat_s=cfg.repeat_s, ready_name=None)
