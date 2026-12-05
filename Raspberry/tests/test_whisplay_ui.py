@@ -697,3 +697,34 @@ def test_backlight_falls_back_to_on_off_when_pin_busy():
     drv = FakeDriver()
     assert take_backlight(drv, FakeLg(busy=True)) is None
     assert drv.backlight_mode is False               # the driver switches on / off: no flicker either
+
+
+# ---- dimming in the picture: the backlight stays fully on (no PWM, no flicker)
+def test_dim_image_darkens_by_gamma():
+    from PIL import Image
+    from drifts.whisplay_ui import dim_image
+    img = Image.new("RGB", (4, 4), (255, 255, 255))
+    assert dim_image(img, 100) is img
+    v = {p: dim_image(img, p).getpixel((0, 0))[0] for p in (10, 30, 70)}
+    assert v[10] < v[30] < v[70] < 255
+    assert 85 <= v[10] <= 95                         # 10 % of the light = about 35 % of the value
+
+
+class FakeDrv:
+    def __init__(self): self.drawn, self.bl = [], []
+    def draw_image(self, x, y, w, h, data): self.drawn.append(data)
+    def set_backlight(self, p): self.bl.append(p)
+
+
+def test_image_dimming_keeps_backlight_on_and_redraws():
+    from PIL import Image
+    from drifts.whisplay_ui import HatBoard
+    hb = HatBoard.__new__(HatBoard)
+    hb.b, hb.backlight, hb.rotate = FakeDrv(), None, 0
+    hb.dimming, hb.level, hb._last = "image", 100, None
+    hb.show(Image.new("RGB", (240, 280), (255, 255, 255)))
+    bright = hb.b.drawn[-1]
+    hb.set_backlight(30)
+    assert hb.b.bl[-1] == 100 and len(hb.b.drawn) == 2 and hb.b.drawn[-1] != bright
+    hb.set_backlight(0)
+    assert hb.b.bl[-1] == 0
