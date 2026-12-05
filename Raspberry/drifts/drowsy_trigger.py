@@ -30,14 +30,15 @@ class DrowsyTrigger:
         self.active = False          # DROWSY sent and not yet cleared
         self.sent = 0
 
-    def update(self, now: float, state: Optional[str]) -> Optional[str]:
+    def update(self, now: float, state: Optional[str], urgent: bool = False) -> Optional[str]:
         """state: the face's "drowsy" / "alert" / "no_face" (None = unknown).
+        urgent: already confirmed (the head dropped down, HeadDown): no confirm_s wait.
         Returns the command to send now, or None."""
         if state == "drowsy":
             self.alert_since = None
             if self.drowsy_since is None:
                 self.drowsy_since = now
-            if now - self.drowsy_since < self.confirm_s:
+            if now - self.drowsy_since < self.confirm_s and not urgent:
                 return None
             if not self.active or now - (self.last_sent or 0) >= self.repeat_s:
                 self.active, self.last_sent = True, now
@@ -52,3 +53,43 @@ class DrowsyTrigger:
                 self.active, self.alert_since = False, None
                 return "NOT_DROWSY"
         return None
+
+
+class HeadDown:
+    """Head dropped forward: pitch at or past pitch_deg (relative to the calibrated road pose,
+    + = down) for hold_s. Always an alert: a head falling forward is a microsleep sign, so it
+    skips the usual confirm time (DrowsyTrigger.update(urgent=True)).
+
+    A head that drops far enough loses the face. If the face disappears while the head was
+    already going down (last pitch >= falling_deg), that still counts as head down, for up to
+    lost_s; after that it is "no face" (the driver out of view), not an endless alarm.
+    """
+
+    def __init__(self, pitch_deg: float = 35.0, hold_s: float = 0.5, falling_deg: float = 20.0,
+                 lost_s: float = 10.0):
+        self.pitch_deg, self.hold_s, self.falling_deg, self.lost_s = pitch_deg, hold_s, falling_deg, lost_s
+        self.since: Optional[float] = None       # pitch past pitch_deg since
+        self.last_pitch: Optional[float] = None
+        self.lost_at: Optional[float] = None     # the face disappeared at (while going down)
+        self.down = False
+
+    def update(self, now: float, found: bool, pitch: Optional[float]) -> bool:
+        if found and pitch is not None:
+            self.lost_at = None
+            self.last_pitch = pitch
+            if pitch >= self.pitch_deg:
+                if self.since is None:
+                    self.since = now
+            else:
+                self.since = None
+            self.down = self.since is not None and now - self.since >= self.hold_s
+            return self.down
+        # no face (or no pose): still down if the head was going down when it was lost
+        if self.last_pitch is not None and self.last_pitch >= self.falling_deg:
+            if self.lost_at is None:
+                self.lost_at = now
+            self.down = now - self.lost_at <= self.lost_s
+        else:
+            self.down = False
+        self.since = None
+        return self.down

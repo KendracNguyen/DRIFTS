@@ -86,7 +86,14 @@ function handleArrivedSafely() {
 // the 7 s verification timer and don't trigger an alert. Longer closures do.
 const CAMERA_CONFIG = {
   blinkToleranceSec: 0.5,
-  lookAwaySec: 2.0              // eyes off the road this long counts (mirror checks are shorter)
+  lookAwaySec: 2.0,             // eyes off the road this long counts (mirror checks are shorter)
+  // Head dropped forward (pitch + = down, from the calibrated road pose): ALWAYS an alert,
+  // at once (seat + buzzer, no 1 s wait), whatever the other settings. Same rule on the Pi
+  // (drifts/drowsy_trigger.py HeadDown).
+  headDownPitchDeg: 35,
+  headDownHoldSec: 0.5,
+  headFallingDeg: 20,           // face lost while the head was already this far down = still down...
+  headLostSec: 10               // ...for this long (then it's "no face": the driver out of view)
 };
 
 const UFAS_CONFIG = {
@@ -129,6 +136,7 @@ function startDrivingSession() {
 
   appState.sessionActive = true;
   appState.sessionStartedAt = Date.now();
+  if (typeof HEAD !== 'undefined') HEAD.since = HEAD.lastPitch = HEAD.lostAt = null;   // js/fusion.js
   appState.ufasCeiling = 100;
   appState.cameraAlerts = 0;
   appState.lockoutCount = 0;

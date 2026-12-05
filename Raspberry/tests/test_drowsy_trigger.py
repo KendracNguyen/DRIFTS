@@ -43,3 +43,32 @@ def test_no_face_neither_triggers_nor_clears():
     feed(t, ["drowsy"] * 15)
     out, _ = feed(t, ["no_face"] * 50, start=2.0)
     assert out == [] and t.active                          # stays "sent" until the driver is seen alert
+
+
+def test_head_down_alerts_at_once():
+    from drifts.drowsy_trigger import DrowsyTrigger, HeadDown
+    hd, tr = HeadDown(), DrowsyTrigger()
+    assert not hd.update(0.0, True, 40.0)                 # just dropped
+    assert hd.update(0.6, True, 42.0)                     # held 0.5 s: down
+    assert tr.update(0.6, "drowsy", urgent=True) == "DROWSY"   # no 1.5 s confirm
+    assert not hd.update(1.0, True, 10.0)                 # head back up
+
+
+def test_head_down_glances_and_nods_below_the_limit_do_not_count():
+    from drifts.drowsy_trigger import HeadDown
+    hd = HeadDown()
+    assert not hd.update(0.0, True, 30.0) and not hd.update(5.0, True, 30.0)   # looking at the dash
+    hd.update(6.0, True, 40.0)
+    assert not hd.update(6.3, True, 10.0)                  # a quick dip, back within 0.5 s
+
+
+def test_face_lost_while_the_head_drops_counts_for_a_while():
+    from drifts.drowsy_trigger import HeadDown
+    hd = HeadDown(lost_s=10.0)
+    hd.update(0.0, True, 28.0)                             # going down...
+    assert hd.update(0.2, False, None)                     # ...and the face is gone: head down
+    assert hd.update(9.0, False, None)
+    assert not hd.update(10.5, False, None)                # 10 s: treated as out of view
+    hd2 = HeadDown()
+    hd2.update(0.0, True, 2.0)                             # looking ahead, then lost: not head down
+    assert not hd2.update(0.2, False, None)

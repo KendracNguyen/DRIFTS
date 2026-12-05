@@ -36,6 +36,7 @@ function updateFusionPipeline() {
   // 2. The driver's face, from whichever camera js/camsource.js picked (Pi first, else phone)
   let isEyesClosed = false;
   let isLookingAway = false;
+  let isHeadDown = false;
   const face = appState.face || { source: 'none', found: false };
   appState.visionActive = appState.sessionActive && face.source !== 'none';
   appState.faceDetected = !!face.found;
@@ -57,10 +58,12 @@ function updateFusionPipeline() {
     appState.lookAwaySince = null;
     appState.perclos = Math.max(0, Math.round(appState.perclos * 0.98));
   }
+  isHeadDown = appState.visionActive && headDownCheck(now, face);
+  if (isHeadDown) isLookingAway = false;          // its own, stronger alert
 
   // 3. Compute Unified Fusion Alertness Score
   const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found ? Math.min(35, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
-  const eyePenalty = isEyesClosed ? 85 : appState.perclos;
+  const eyePenalty = (isEyesClosed || isHeadDown) ? 85 : appState.perclos;
   const sensorPenalty = Math.round(appState.drivingAnomalyScore);        // G29 wheel / ATS / car
   const motionPenalty = Math.round(appState.motionAnomalyScore);         // the phone's own motion sensors
 
@@ -88,25 +91,26 @@ function updateFusionPipeline() {
   // Update Gauge & Status
   let color = '#34C759';
   let statusLabel = 'Driving Normal • Alert';
-  if (appState.liveScore < 45 || (appState.visionActive && (isEyesClosed || isLookingAway))) {
+  if (appState.liveScore < 45 || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown))) {
     color = '#FF3B30';
-    statusLabel = isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
+    statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
     setInterventionState('seat', true);
 
     // 1-second delay before activating the audio buzzer
     if (!appState.criticalStateStart) {
       appState.criticalStateStart = now;
       // A face-verified episode is a camera alert (lowers the UFAS ceiling), at most one per 15 s
-      if (appState.sessionActive && (isEyesClosed || isLookingAway) && now - (appState.lastCameraAlertAt || -1e9) > 15000) {
+      if (appState.sessionActive && (isEyesClosed || isLookingAway || isHeadDown) && now - (appState.lastCameraAlertAt || -1e9) > 15000) {
         appState.lastCameraAlertAt = now;
-        const why = isEyesClosed ? `Eyes closed ${appState.eyesClosedFor.toFixed(1)} s` : 'Looking away from the road';
+        const why = isHeadDown ? 'Head dropped forward' : isEyesClosed ? `Eyes closed ${appState.eyesClosedFor.toFixed(1)} s` : 'Looking away from the road';
         applyCameraAlertPenalty(now < (appState.verifyUntil || 0) ? appState.verifySource || 'S' : 'C',
                                 `${why} (${face.source === 'pi' ? 'Pi camera' : 'phone camera'})`);
       }
-      if (isEyesClosed) tripEvent('eyes', `Eyes closed longer than a blink (${appState.eyesClosedFor.toFixed(1)} s). Seat vibration on, buzzer after 1 s.`);
+      if (isHeadDown) tripEvent('eyes', 'Head dropped forward. Seat vibration and buzzer on.');
+      else if (isEyesClosed) tripEvent('eyes', `Eyes closed longer than a blink (${appState.eyesClosedFor.toFixed(1)} s). Seat vibration on, buzzer after 1 s.`);
       else if (isLookingAway) tripEvent('distract', `Driver looking away from the road (yaw ${Math.round(appState.yaw)}°, pitch ${Math.round(appState.pitch)}°).`);
     }
-    if (now - appState.criticalStateStart >= 1000) {
+    if (isHeadDown || now - appState.criticalStateStart >= 1000) {   // head down: the buzzer at once
       setInterventionState('audio', true);
       playAlertChime(appState.sirenFreq, 0.18);
     } else {
@@ -158,6 +162,25 @@ function updateFusionPipeline() {
   bleSyncState(now);
 
   requestAnimationFrame(updateFusionPipeline);
+}
+
+// Head dropped forward (CAMERA_CONFIG.headDown*): pitch past the limit for headDownHoldSec, or
+// the face lost while the head was already going down (for up to headLostSec)
+const HEAD = { since: null, lastPitch: null, lostAt: null };
+
+function headDownCheck(now, face) {
+  const C = CAMERA_CONFIG;
+  if (face.found && typeof face.pitch === 'number') {
+    HEAD.lostAt = null;
+    HEAD.lastPitch = face.pitch;
+    if (face.pitch >= C.headDownPitchDeg) { if (HEAD.since === null) HEAD.since = now; }
+    else HEAD.since = null;
+    return HEAD.since !== null && now - HEAD.since >= C.headDownHoldSec * 1000;
+  }
+  HEAD.since = null;
+  if (HEAD.lastPitch === null || HEAD.lastPitch < C.headFallingDeg) return false;
+  if (HEAD.lostAt === null) HEAD.lostAt = now;
+  return now - HEAD.lostAt <= C.headLostSec * 1000;
 }
 
 // An intervention switched off on Sensors stays off (js/interventions.js); force = a Test tap
