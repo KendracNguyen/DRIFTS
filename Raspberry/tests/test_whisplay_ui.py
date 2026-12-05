@@ -640,3 +640,60 @@ def test_no_score_screen_never_mentions_the_esp32():
     s = st(None, linked=False)
     text = " ".join(t for _, t in _score_rows(s)) + BANDS["unavailable"]["subtitle"]
     assert "ESP" not in text.upper()
+
+
+# ---- steady backlight (lgpio PWM instead of the driver's Python SoftPWM: no flicker)
+class FakeLg:
+    def __init__(self, busy=False):
+        self.busy, self.level, self.pwm, self.closed = busy, {}, {}, False
+
+    def gpiochip_open(self, chip): return 7
+    def gpio_claim_output(self, h, pin, level):
+        if self.busy:
+            raise RuntimeError("GPIO busy")
+        self.level[pin] = level
+    def gpio_write(self, h, pin, level): self.level[pin] = level
+    def tx_pwm(self, h, pin, hz, duty):
+        if hz: self.pwm[pin] = (hz, duty)
+        else: self.pwm.pop(pin, None)
+    def gpiochip_close(self, h): self.closed = True
+
+
+class FakeSoftPWM:
+    stopped = False
+    def stop(self): self.stopped = True
+
+
+class FakeLine:
+    released = False
+    def release(self): self.released = True
+
+
+class FakeDriver:
+    LED_PIN = 22
+    def __init__(self):
+        self.backlight_mode, self.backlight_pwm = True, FakeSoftPWM()
+        self._gpio_lines = {22: FakeLine()}
+
+
+def test_backlight_moves_to_lgpio_pwm():
+    from drifts.whisplay_ui import take_backlight
+    drv, lg = FakeDriver(), FakeLg()
+    soft, line = drv.backlight_pwm, drv._gpio_lines[22]
+    bl = take_backlight(drv, lg)
+    assert soft.stopped and line.released and drv.backlight_mode is False and drv.backlight_pwm is None
+    bl.set(70)
+    assert lg.pwm[22] == (2000, 30)                  # LOW = on: 30 % of the time off
+    bl.set(100)
+    assert 22 not in lg.pwm and lg.level[22] == 0    # fully on, no PWM
+    bl.set(0)
+    assert lg.level[22] == 1
+    bl.close()
+    assert lg.closed and lg.level[22] == 1
+
+
+def test_backlight_falls_back_to_on_off_when_pin_busy():
+    from drifts.whisplay_ui import take_backlight
+    drv = FakeDriver()
+    assert take_backlight(drv, FakeLg(busy=True)) is None
+    assert drv.backlight_mode is False               # the driver switches on / off: no flicker either

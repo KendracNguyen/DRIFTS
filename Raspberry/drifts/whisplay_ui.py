@@ -1184,6 +1184,63 @@ def orient(img, rotate: int):
     return land.rotate(-rotate, expand=True)                 # PIL turns anticlockwise: -rotate is clockwise
 
 
+class SteadyBacklight:
+    """The LCD backlight (GPIO 22, LOW = on) dimmed by lgpio's PWM.
+
+    PiSugar's driver dims it with SoftPWM: a Python thread toggling the pin 1000 times a second
+    with time.sleep. With the camera and face model in the same program the thread can't keep
+    time and the screen flickers. lgpio times the PWM in C, outside Python, so it stays steady.
+    100 % is a plain LOW (no PWM at all)."""
+
+    PIN, HZ = 22, 2000
+
+    def __init__(self, lg, chip: int = 0):
+        self.lg, self.h = lg, lg.gpiochip_open(chip)
+        lg.gpio_claim_output(self.h, self.PIN, 0)          # on, as the driver left it
+
+    def set(self, pct: int) -> None:
+        pct = max(0, min(100, int(pct)))
+        if pct in (0, 100):
+            self.lg.tx_pwm(self.h, self.PIN, 0, 0)
+            self.lg.gpio_write(self.h, self.PIN, 0 if pct else 1)
+        else:
+            self.lg.tx_pwm(self.h, self.PIN, self.HZ, 100 - pct)   # duty = the time it's off (HIGH)
+
+    def close(self) -> None:
+        try:
+            self.lg.tx_pwm(self.h, self.PIN, 0, 0)
+            self.lg.gpio_write(self.h, self.PIN, 1)        # off
+        finally:
+            self.lg.gpiochip_close(self.h)
+
+
+def take_backlight(board, lg=None) -> Optional[SteadyBacklight]:
+    """Stop the driver's SoftPWM, release its GPIO 22 line and drive it with lgpio instead.
+    None if that isn't possible (the driver then switches it plain on / off, which doesn't flicker)."""
+    pwm = getattr(board, "backlight_pwm", None)
+    if pwm is not None:
+        if callable(getattr(pwm, "stop", None)):
+            pwm.stop()                                    # ends the SoftPWM thread
+        board.backlight_pwm = None
+    board.backlight_mode = False                          # the driver won't start another one
+    line = getattr(board, "_gpio_lines", {}).get(getattr(board, "LED_PIN", SteadyBacklight.PIN))
+    for owner in (line, getattr(line, "request", None), getattr(line, "_request", None)):
+        for name in ("release", "close"):
+            if owner is not None and callable(getattr(owner, name, None)):
+                try:
+                    getattr(owner, name)()
+                    break
+                except Exception:
+                    pass
+    try:
+        if lg is None:
+            import lgpio as lg                            # apt: python3-lgpio
+        return SteadyBacklight(lg)
+    except Exception as e:                                # lgpio missing, or the driver still holds the pin
+        print(f"[whisplay] backlight: steady PWM unavailable ({e}); using on / off", flush=True)
+        return None
+
+
 class HatBoard:
     """PiSugar's WhisplayBoard (github.com/PiSugar/Whisplay, runtime/whisplay.py)."""
 
@@ -1198,6 +1255,7 @@ class HatBoard:
         from whisplay import WhisplayBoard            # noqa: E402  (PiSugar's driver)
         self.b = WhisplayBoard(enable_joystick=joystick) if joystick else WhisplayBoard()
         self.rotate = rotate % 360
+        self.backlight = take_backlight(self.b)          # no flicker (SteadyBacklight)
 
     def show(self, img) -> None:
         self.b.draw_image(0, 0, W, H, rgb565(orient(img, self.rotate)))
@@ -1206,7 +1264,10 @@ class HatBoard:
         self.b.set_rgb(r, g, b)
 
     def set_backlight(self, pct: int) -> None:
-        self.b.set_backlight(pct)
+        if self.backlight is not None:
+            self.backlight.set(pct)
+        else:
+            self.b.set_backlight(pct)                    # on / off only: any level above 0 = full on
 
     def on_button(self, press: Callable, release: Callable) -> None:
         self.b.on_button_press(press)
@@ -1223,9 +1284,14 @@ class HatBoard:
         try:
             self.b.fill_screen(0)
             self.b.set_rgb(0, 0, 0)
-            self.b.set_backlight(0)
+            self.set_backlight(0)
         finally:
-            self.b.cleanup()
+            if self.backlight is not None:
+                self.backlight.close()
+            try:
+                self.b.cleanup()
+            except Exception as e:                       # it may touch the backlight line we released
+                print(f"[whisplay] driver cleanup: {e}", flush=True)
 
 
 # ---------------------------------------------------------------- the UI
