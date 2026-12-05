@@ -1207,19 +1207,31 @@ class SteadyBacklight:
 
     def __init__(self, lg, chip: int = 0):
         self.lg, self.h = lg, lg.gpiochip_open(chip)
+        self.pwm = False                                   # is lgpio's PWM running on the pin?
         lg.gpio_claim_output(self.h, self.PIN, 0)          # on, as the driver left it
+
+    def _stop_pwm(self) -> None:
+        # Only stop a PWM that is running: lgpio rejects tx_pwm(0, 0) on an idle pin with
+        # "bad PWM micros", which used to stop the screen starting at 100 % (or 0 %).
+        if self.pwm:
+            self.pwm = False
+            try:
+                self.lg.tx_pwm(self.h, self.PIN, 0, 0)
+            except Exception:
+                pass                                       # already stopped: the write below sets the level
 
     def set(self, pct: int) -> None:
         pct = max(0, min(100, int(pct)))
         if pct in (0, 100):
-            self.lg.tx_pwm(self.h, self.PIN, 0, 0)
+            self._stop_pwm()
             self.lg.gpio_write(self.h, self.PIN, 0 if pct else 1)
         else:
             self.lg.tx_pwm(self.h, self.PIN, self.HZ, 100 - pct)   # duty = the time it's off (HIGH)
+            self.pwm = True
 
     def close(self) -> None:
         try:
-            self.lg.tx_pwm(self.h, self.PIN, 0, 0)
+            self._stop_pwm()
             self.lg.gpio_write(self.h, self.PIN, 1)        # off
         finally:
             self.lg.gpiochip_close(self.h)
@@ -1284,18 +1296,27 @@ class HatBoard:
         if self.dimming == "image":
             # The backlight only switches on / off (no PWM to flicker); the brightness is in the picture
             old, self.level = self.level, max(0, min(100, int(pct)))
-            on = 100 if self.level > 0 else 0
-            if self.backlight is not None:
-                self.backlight.set(on)
-            else:
-                self.b.set_backlight(on)
+            self._backlight(100 if self.level > 0 else 0)
             if self.level != old and self.level > 0 and self._last is not None:
                 self.show(self._last)                    # redraw at the new brightness
             return
+        self._backlight(pct)
+
+    def _backlight(self, pct: int) -> None:
+        """Set the backlight with lgpio; if that fails, hand it back to the driver (on / off only:
+        any level above 0 = full on) rather than lose the screen."""
         if self.backlight is not None:
-            self.backlight.set(pct)
-        else:
-            self.b.set_backlight(pct)                    # on / off only: any level above 0 = full on
+            try:
+                self.backlight.set(pct)
+                return
+            except Exception as e:
+                print(f"[whisplay] backlight: lgpio failed ({e}); using the driver's on / off", flush=True)
+                try:
+                    self.backlight.close()
+                except Exception:
+                    pass
+                self.backlight = None
+        self.b.set_backlight(pct)
 
     def on_button(self, press: Callable, release: Callable) -> None:
         self.b.on_button_press(press)

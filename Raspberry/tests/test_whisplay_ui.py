@@ -655,6 +655,7 @@ class FakeLg:
     def gpio_write(self, h, pin, level): self.level[pin] = level
     def tx_pwm(self, h, pin, hz, duty):
         if hz: self.pwm[pin] = (hz, duty)
+        elif pin not in self.pwm: raise RuntimeError("bad PWM micros")   # real lgpio: stopping an idle pin
         else: self.pwm.pop(pin, None)
     def gpiochip_close(self, h): self.closed = True
 
@@ -728,3 +729,40 @@ def test_image_dimming_keeps_backlight_on_and_redraws():
     assert hb.b.bl[-1] == 100 and len(hb.b.drawn) == 2 and hb.b.drawn[-1] != bright
     hb.set_backlight(0)
     assert hb.b.bl[-1] == 0
+
+
+def test_backlight_full_on_at_start_without_pwm():
+    """The Pi's lgpio rejects stopping a PWM that never ran ("bad PWM micros"): starting at
+    100 % (image dimming) must not touch tx_pwm, or the screen doesn't start at all."""
+    from drifts.whisplay_ui import take_backlight
+    drv, lg = FakeDriver(), FakeLg()
+    bl = take_backlight(drv, lg)
+    bl.set(100)
+    assert lg.level[22] == 0 and 22 not in lg.pwm
+    bl.set(0)
+    assert lg.level[22] == 1
+    bl.set(100); bl.set(40); bl.set(100)             # PWM started, then stopped cleanly
+    assert 22 not in lg.pwm and lg.level[22] == 0
+    bl.close()
+    assert lg.closed and lg.level[22] == 1
+
+
+def test_hat_backlight_falls_back_to_driver_if_lgpio_fails():
+    from drifts.whisplay_ui import HatBoard
+
+    class BadLight:
+        closed = False
+        def set(self, pct): raise RuntimeError("bad PWM micros")
+        def close(self): self.closed = True
+
+    class Drv:
+        def __init__(self): self.bl = []
+        def set_backlight(self, p): self.bl.append(p)
+        def draw_image(self, *a): pass
+
+    hb = HatBoard.__new__(HatBoard)
+    hb.dimming, hb.level, hb._last, hb.rotate = "image", 100, None, 0
+    hb.b, bad = Drv(), BadLight()
+    hb.backlight = bad
+    hb.set_backlight(70)                             # must not raise: the screen keeps working
+    assert hb.backlight is None and bad.closed and hb.b.bl == [100]
