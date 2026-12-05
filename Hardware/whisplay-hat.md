@@ -22,7 +22,7 @@ Values PiSugar doesn't publish are marked *not published*.
 | Display | **1.69" IPS LCD, 240 × 280 px**, 16-bit colour, rounded corners (about 20 px) |
 | Active area | about **30 × 37 mm** (retailer figure) |
 | Display controller | **ST7789P3**, 4-wire SPI (mode 0); PiSugar's driver runs it at up to **100 MHz** on the Pi |
-| Backlight | GPIO controlled: brightness by software PWM (newer boards) or on/off (older); **LOW = on** |
+| Backlight | GPIO controlled; **LOW = on**. DRIFTS dims it with lgpio PWM at 2 kHz (`SteadyBacklight` in `whisplay_ui.py`): the driver's Python SoftPWM flickers while the camera runs |
 | Audio codec | **ES8389 on ours** (`aplay -l`: "Whisplay HiFi ES8389"), although the listing said WM8960. Both exist; PiSugar's unified driver supports both (I2S audio + I2C control), 48 kHz, ALSA card name `whisplaysound` either way |
 | Speaker | **Onboard mono speaker**, plus a **PH2.0 2-pin socket** for an external speaker, with a switch between them. Power *not published*; typically up to about 1 W into 8 Ω |
 | Microphones | 2 onboard (not used by DRIFTS yet) |
