@@ -186,7 +186,9 @@ class Pipeline:
         self.capture = Capture(Path(args.capture_dir))
         self.send_eye = not args.no_eye
         from drifts.drowsy_trigger import DrowsyTrigger
-        self.drowsy_trigger = DrowsyTrigger()       # camera-confirmed DROWSY -> ESP32 alert
+        from drifts.drowsy_trigger import HeadDown
+        self.drowsy_trigger = DrowsyTrigger()       # camera-confirmed DROWSY -> the alert (Pi outputs)
+        self.head_down = HeadDown()                 # head dropped forward: always an alert
         self.jpeg: Optional[bytes] = None
         self.frame = None
         self.frame_id = 0
@@ -514,11 +516,17 @@ class Pipeline:
                 # so a drowsy face is confirmed to the ESP32 as DROWSY: buzzer + motors.
                 if self.send_eye and self.face_on and not getattr(self.args, "no_drowsy", False):
                     f = self.camera.face
-                    cmd = self.drowsy_trigger.update(now, f.get("state") if f.get("found") else "no_face")
+                    state = f.get("state") if f.get("found") else "no_face"
+                    # Head dropped forward: always an alert, no confirm wait (drifts/drowsy_trigger.py)
+                    pitch = self.pose.get("pitch") if self.pose.get("calibrated") else f.get("pitch")
+                    head_down = self.head_down.update(now, bool(f.get("found")), pitch)
+                    if head_down:
+                        state = "drowsy"
+                    cmd = self.drowsy_trigger.update(now, state, urgent=head_down)
                     if cmd:
                         self.link.send_command(cmd)
                         self.sent_log.append((round(now, 1), cmd))
-                        log.info("[ALERT] Face %s -> %s to the ESP32", f.get("state"), cmd)
+                        log.info("[ALERT] Face %s%s -> %s", f.get("state"), " (head down)" if head_down else "", cmd)
 
                 with self._lock:
                     burst = self._burst.pop(0) if self._burst else None
@@ -687,7 +695,7 @@ class Pipeline:
             eye = dict(self.eye)
         return {
             "eye": eye, "eye_sending": self.send_eye, "eyes_sent": self.link.eyes_sent,
-            "drowsy_sent": self.drowsy_trigger.active,
+            "drowsy_sent": self.drowsy_trigger.active, "head_down": self.head_down.down,
             "eye_tracker": self.tracker is not None or self.face_on, "pose": dict(self.pose),
             "face": dict(self.camera.face) if self.face_on else None,
             "rig": {"name": self.args.rig_name or self._perf["model"], "backend": self.backend,
