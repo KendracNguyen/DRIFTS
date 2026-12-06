@@ -56,7 +56,7 @@ def test_session_endpoint(tmp_path):
     srv, base = serve(p)
     try:
         st = json.loads(urllib.request.urlopen(base + "/status.json").read())
-        assert st["session"] == {"driving": False, "required": True, "since": None}
+        assert st["session"] == {"driving": False, "required": True, "since": None, "by": "app"}
         assert post(base + "/session?on=1") == 200
         st = json.loads(urllib.request.urlopen(base + "/status.json").read())
         assert st["session"]["driving"] is True

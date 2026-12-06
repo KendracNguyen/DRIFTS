@@ -140,6 +140,8 @@ if [ "${WHISPLAY:-0}" = "1" ]; then
   sudo usermod -aG gpio,spi,audio "$USER_NAME"
   # espeak-ng: the Outputs card's voice test says "Test" on the HAT speaker
   sudo apt-get install -y -qq espeak-ng
+  # The LCD's spoken start menu: Vosk + its small offline model (the button and app work without)
+  bash deploy/install_voice.sh || echo "    Speech for the start menu not installed: re-run deploy/install_voice.sh later"
   # The live service drives the screen (--whisplay)
   sed -i '/^\[whisplay\]/,/^\[/ s/^enabled = false/enabled = true/' config.toml
   # The HAT button held 5 s powers the Pi off (drifts/whisplay_ui.py): allow

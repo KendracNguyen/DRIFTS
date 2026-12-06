@@ -163,12 +163,13 @@ function beginDrive(recalibrate) {
   if (recalibrate && typeof startCameraCalibration === 'function') startCameraCalibration('home');
 }
 
-function startDrivingSession() {
-  unlockAudio();
+function startDrivingSession(opts) {
+  const fromPi = opts && opts.fromPi;            // started on the DRIFTS Pi's start menu (js/pi.js)
+  if (!fromPi) unlockAudio();
   const anyInput = appState.hardwareSensorsBound || appState.wheelBound || appState.atsConnected;
   // Same single permission request as the Sensors tab (motion, GPS & camera).
-  // Must run inside this tap so iOS shows its motion prompt.
-  if (!anyInput) enableHardwareSensors();
+  // Must run inside this tap so iOS shows its motion prompt (not possible without one).
+  if (!anyInput && !fromPi) enableHardwareSensors();
 
   appState.sessionActive = true;
   appState.sessionStartedAt = Date.now();
@@ -183,6 +184,12 @@ function startDrivingSession() {
   beginTripLog();
   appState.lastFaceCheckAt = Date.now();
   enterDrivingMode();
+  if (fromPi) {
+    const how = (typeof PI_START_HOW !== 'undefined' && PI_START_HOW[fromPi]) || '';
+    logEvent(`Driving session started on the DRIFTS Pi ${how}. Full-screen alarm after ${lockoutThreshold()} camera alerts.`);
+    showToast('Drive started on the DRIFTS Pi. DRIFTS is monitoring.');
+    return;
+  }
   if (typeof piPushSession === 'function') piPushSession(true);   // the Pi's alerts start now (js/pi.js)
   logEvent(`Driving session started. Full-screen alarm after ${lockoutThreshold()} camera alerts.`);
   if (anyInput) showToast('Driving session started. DRIFTS is monitoring.');

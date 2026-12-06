@@ -2,7 +2,7 @@
 
     pip install piper-tts                    # once, on a laptop (not needed on the Pis)
     python -m piper.download_voices en_US-libritts_r-medium
-    python Voice/make_clips.py [--voice-dir DIR]
+    python Voice/make_clips.py [--voice-dir DIR] [--only NAME ...]
 
 Writes Voice/clips/NN_NAME.wav. The first model plays them on the Pi Zero's
 Whisplay HAT speaker (drifts/whisplay_ui.py) and Tokyo on its USB speaker,
@@ -29,6 +29,8 @@ def wav_ms(path: Path) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--voice-dir", default=".", help="folder holding the downloaded .onnx voice")
+    ap.add_argument("--only", nargs="+", metavar="NAME",
+                    help="make just these clips (e.g. new phrases) and keep the others as they are")
     args = ap.parse_args(argv)
 
     cfg = json.loads((HERE / "phrases.json").read_text())
@@ -44,8 +46,14 @@ def main(argv=None) -> int:
 
     clips = HERE / "clips"
     clips.mkdir(exist_ok=True)
-    for old in clips.glob("*.wav"):
-        old.unlink()
+    if args.only:
+        unknown = set(args.only) - {p["name"] for p in phrases}
+        if unknown:
+            sys.exit(f"no phrase named {', '.join(sorted(unknown))}")
+        phrases = [p for p in phrases if p["name"] in args.only]
+    else:
+        for old in clips.glob("*.wav"):
+            old.unlink()
     for p in phrases:
         out = clips / f"{p['id']:02d}_{p['name']}.wav"
         with wave.open(str(out), "wb") as wf:
