@@ -1,6 +1,14 @@
 // Startup: runs once the page has loaded. Keep this file last.
 
 window.addEventListener('DOMContentLoaded', () => {
+  // Team credit at the bottom of every main tab
+  document.querySelectorAll('.screen:not(#screen-trip)').forEach(screen => {
+    const credit = document.createElement('div');
+    credit.className = 'app-credit';
+    credit.textContent = 'Created by Team DRIFTS';
+    screen.appendChild(credit);
+  });
+
   updateRealClock();
   setInterval(updateRealClock, 10000);
 
