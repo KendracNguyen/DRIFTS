@@ -146,25 +146,13 @@ function rememberCalibration() {
   try { localStorage.setItem(LAST_CAL_KEY, String(Date.now())); } catch (e) {}
 }
 
-function calibrationAge(t) {
-  const min = Math.round((Date.now() - t) / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24);
-  return `${d} day${d === 1 ? '' : 's'} ago`;
-}
 
 function askCalibrationThenDrive() {
-  const last = lastCalibrationAt();
   openSheet(`
     <div class="sheet-title">Before you drive</div>
     <div class="sheet-actions sheet-actions-stack">
-      <button class="ble-btn primary sheet-choice" id="btn-cal-new" onclick="beginDrive(true)">New calibration
-        <small>Look at the road for about 3 seconds</small></button>
-      <button class="ble-btn sheet-choice" id="btn-cal-last" onclick="beginDrive(false)">Use last calibration
-        <small>${last ? 'Calibrated ' + calibrationAge(last) : 'The calibration DRIFTS took when it started'}</small></button>
+      <button class="ble-btn primary" id="btn-cal-new" onclick="beginDrive(true)">Calibrate</button>
+      <button class="ble-btn" id="btn-cal-last" onclick="beginDrive(false)">Use last</button>
       <button class="ble-btn" onclick="closeSheet()">Cancel</button>
     </div>`);
 }
