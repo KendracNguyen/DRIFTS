@@ -1181,6 +1181,8 @@ def build(args) -> Pipeline:
             camera = SimPoseSource(inner=camera)
     pipe = Pipeline(camera, link, args)
     pipe.session_required = bool(cfg.alert.wait_for_start) and not getattr(args, "no_start_gate", False)
+    if hasattr(link, "armed"):
+        link.armed = pipe.alerts_armed       # the ESP32's own alert waits for Start Driving too
     pipe.start()
     return pipe
 
