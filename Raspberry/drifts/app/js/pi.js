@@ -84,6 +84,7 @@ async function piPoll() {
   } catch (e) {
     if (++PI.fails === 3) logEvent('[PI] Lost the DRIFTS module. Retrying…', 'warn');
   }
+  piPowerTick();
   PI.timer = setTimeout(piPoll, PI.fails >= 3 ? 2000 : 250);   // offline: retry every 2 s
 }
 
@@ -255,3 +256,88 @@ function piOutputsTick() {
 setInterval(piOutputsTick, 250);
 setInterval(() => { rigTick(); rigRender(); }, 250);
 initPiMode();
+
+// ---------------------------------------------------------------- DRIFTS Pi power (top right)
+// "on" (icon only), "stopping" (Shutting down…), "off" (gone after we turned it off),
+// "booting" (Booting up…: back on the network, camera still starting). A Pi can't be woken
+// from software, so turning it on again is plugging its power back in.
+const PI_POWER = { state: 'on', askedAt: 0 };
+
+function piPowerSet(state) {
+  if (PI_POWER.state === state) return;
+  const was = PI_POWER.state;
+  PI_POWER.state = state;
+  const btn = document.getElementById('pi-power');
+  const label = document.getElementById('pi-power-label');
+  if (btn) btn.dataset.state = state;
+  if (label) label.textContent = { on: '', stopping: 'Turning off…', off: 'Off', booting: 'Booting up…' }[state];
+  if (btn) btn.setAttribute('aria-label', 'DRIFTS Pi power: ' + (label && label.textContent || 'on'));
+  if (state === 'booting') logEvent('[PI] The DRIFTS module is booting up…');
+  if (state === 'off') logEvent('[PI] The DRIFTS module is off.');
+  if (state === 'on' && (was === 'booting' || was === 'off')) {
+    logEvent('[PI] The DRIFTS module is on.');
+    showToast('DRIFTS Pi is on and ready');
+  }
+}
+
+// Called after every status poll (js/pi.js piPoll)
+function piPowerTick() {
+  const s = PI.st && PI.st.power;
+  if (PI.fails >= 3) {                                   // can't reach it
+    piPowerSet(PI_POWER.state === 'stopping' || PI_POWER.state === 'off' ? 'off' : PI_POWER.state);
+    return;
+  }
+  if (PI.fails > 0) return;
+  if (s === 'stopping') return piPowerSet('stopping');
+  if (PI_POWER.state === 'stopping' && Date.now() - PI_POWER.askedAt > 8000) {
+    piPowerSet('on');                                    // the Pi stayed on: shutdown not allowed there
+    showToast('The Pi could not shut down. Hold its button 5 s instead.');
+    return;
+  }
+  if (PI_POWER.state === 'stopping') return;
+  piPowerSet(s === 'booting' || (PI_POWER.state === 'off' && s !== 'on') ? 'booting' : 'on');
+}
+
+function piPowerTap() {
+  const st = PI_POWER.state;
+  if (st === 'off') {
+    openSheet(`
+      <div class="sheet-title">DRIFTS Pi is off</div>
+      <div class="sheet-text">To turn it on, <b>plug its power back in</b>. This button shows <b>Booting up</b> while it starts.</div>
+      <div class="sheet-actions"><button class="ble-btn primary" onclick="closeSheet()">OK</button></div>`);
+    return;
+  }
+  if (st === 'booting' || st === 'stopping') {
+    openSheet(`
+      <div class="sheet-title">${st === 'booting' ? 'Booting up' : 'Shutting down'}</div>
+      <div class="sheet-text">${st === 'booting'
+        ? 'The DRIFTS Pi is starting. Alerts and the camera come on in a moment.'
+        : 'The DRIFTS Pi is shutting down safely. Wait for its screen to go dark (about 10 s).'}</div>
+      <div class="sheet-actions"><button class="ble-btn primary" onclick="closeSheet()">OK</button></div>`);
+    return;
+  }
+  openSheet(`
+    <div class="sheet-title">Turn off DRIFTS Pi?</div>
+    <div class="sheet-text">It shuts down safely in about 10 s. To turn it back on, <b>plug its power back in</b>.</div>
+    <div class="sheet-actions sheet-actions-stack">
+      <button class="ble-btn primary" id="btn-pi-off" onclick="piPowerOff()">Turn off</button>
+      <button class="ble-btn" onclick="closeSheet()">Cancel</button>
+    </div>`);
+}
+
+const PI_POWER_WHY = { alert: 'Not during an alert', moving: 'Stop the car first' };
+
+async function piPowerOff() {
+  closeSheet();
+  if (!piOnline()) { showToast('Can\'t reach the DRIFTS Pi'); return; }
+  try {
+    const r = await fetch(piUrl('/power?action=off'), { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) {
+      showToast(PI_POWER_WHY[j.why] || 'The Pi said no' + (j.why ? ` (${j.why})` : ''));
+      return;
+    }
+    PI_POWER.askedAt = Date.now();
+    piPowerSet('stopping');
+  } catch (e) { showToast('Can\'t reach the DRIFTS Pi'); }
+}

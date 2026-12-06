@@ -36,3 +36,37 @@
   .header { padding: calc(12px + env(safe-area-inset-top, 0px)) 20px 12px; }
   .statusbar { display: none; }
 }
+
+/* DRIFTS Pi power button, top right (pi-mode only). Grows a label while booting / shutting down / off. */
+.header-right { display: flex; align-items: center; gap: 8px; }
+.pi-power { display: none; }
+body.pi-mode .pi-power {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 9px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 19px;
+  background: var(--ios-card);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06), 0 0 0 0.5px var(--ios-sep);
+  color: var(--ios-blue);
+  cursor: pointer;
+  font: inherit;
+}
+.pi-power svg { width: 20px; height: 20px; flex-shrink: 0; }
+.pi-power-label { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.pi-power-label:empty { display: none; }
+body.pi-mode .pi-power[data-state="booting"],
+body.pi-mode .pi-power[data-state="stopping"] { color: #B7791F; }
+.pi-power[data-state="booting"] svg,
+.pi-power[data-state="stopping"] svg { animation: pi-power-pulse 1.1s ease-in-out infinite; }
+body.pi-mode .pi-power[data-state="off"] { color: var(--ios-subtext); }
+/* Narrow phones: the label needs the room, so the speed pill tightens up */
+body.pi-mode .header-right:has(.pi-power-label:not(:empty)) .speed-pill { padding: 6px 10px 7px; }
+@keyframes pi-power-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .pi-power svg { animation: none !important; }
+}

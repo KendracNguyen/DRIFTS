@@ -62,9 +62,16 @@
       <div class="header-title-row">
         <div class="header-title"><img class="header-logo" src="drifts_mark.png" alt="">DRIFTS</div>
         <!-- Live speed (GPS, or ATS telemetry in developer testing) -->
-        <div class="speed-pill idle" id="speed-pill" role="status" aria-live="off" aria-label="Current speed">
-          <span class="speed-val mono" id="speed-val">--</span>
-          <span class="speed-unit">mph</span>
+        <div class="header-right">
+          <div class="speed-pill idle" id="speed-pill" role="status" aria-live="off" aria-label="Current speed">
+            <span class="speed-val mono" id="speed-val">--</span>
+            <span class="speed-unit">mph</span>
+          </div>
+          <!-- DRIFTS Pi power: turn it off safely; shows Booting up while it starts (js/pi.js) -->
+          <button class="pi-power" id="pi-power" data-state="on" onclick="piPowerTap()" aria-label="DRIFTS Pi power">
+            <span class="pi-power-label" id="pi-power-label"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7.5 6.6a7.5 7.5 0 1 0 9 0"/><path d="M12 3v8"/></svg>
+          </button>
         </div>
       </div>
     </div>

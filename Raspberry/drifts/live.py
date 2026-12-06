@@ -207,6 +207,7 @@ class Pipeline:
         self._trip_saved = 0.0
         self.whisplay = False                      # set when --whisplay drives the HAT
         self.whisplay_ui = None                    # that WhisplayUI (light / dark screens from the phone app)
+        self.power_off_at: Optional[float] = None  # the phone's power button, with no LCD: off at this time
         from drifts.guided import Guided, load_profile
         self.guided = Guided(name=args.profile)
         self.calib_asked: Optional[float] = None   # when the phone (or the dev button) asked for a quick calibration
@@ -603,6 +604,7 @@ class Pipeline:
         st["wifi"] = self.wifi()
         st["whisplay"] = self.whisplay
         st["lcd_theme"] = getattr(self.whisplay_ui, "theme", None)
+        st["power"] = self.power_state()
         out = getattr(self.link, "outputs", None)             # [alert] outputs = "pi"
         st["buzzer_pattern"] = getattr(out, "buzzer_pattern", None)
         st["sensitivity"] = self.drowsy_trigger.level
@@ -617,6 +619,42 @@ class Pipeline:
         st["mirror"] = bool(self.args.mirror)
         st["viewers"] = self.viewers
         return st
+
+    def power_state(self) -> str:
+        """For the phone's power button: "stopping" (shutting down), "booting" (camera not up yet) or "on"."""
+        if self.power_off_at is not None or getattr(self.whisplay_ui, "shutdown_at", None) is not None:
+            return "stopping"
+        if self.face_on and self.frame_id == 0:
+            return "booting"
+        return "on"
+
+    def request_power_off(self) -> Optional[str]:
+        """The phone app's power button: the Pi powers off safely in a few seconds, by the same
+        rules as the LCD button's hold (not during an alert, not while moving). None = started, else why not."""
+        from drifts.ui_model import state_from_live
+        from drifts.whisplay_ui import MOVING_KMH, SHUTDOWN_S, power_off
+        st = state_from_live(self._status())
+        ui = self.whisplay_ui
+        if ui is not None:                              # the LCD shows "Shutting down" and says it
+            r = ui.start_shutdown(st, time.monotonic())
+            return None if r == "shutdown" else r.split(": ", 1)[-1]
+        if st.tier >= 2:
+            return "alert"
+        if st.speed is not None and st.speed > MOVING_KMH:
+            return "moving"
+        if self.power_off_at is not None:
+            return None
+        self.power_off_at = time.time() + SHUTDOWN_S
+
+        def go():
+            why = power_off()
+            if why:                                     # no sudo rule, or it failed: stay on
+                log.warning("Shutdown failed: %s. Allow it with: WHISPLAY=1 bash deploy/install.sh", why)
+                self.power_off_at = None
+        t = threading.Timer(SHUTDOWN_S, go)
+        t.daemon = True
+        t.start()
+        return None
 
     def calib_ui(self, st: dict, now: float) -> Optional[dict]:
         """A calibration the driver started, for the LCD: None when there is none."""
@@ -949,6 +987,10 @@ def make_handler(pipe: Pipeline):
                 ok, why = speak_test(load_config().whisplay.audio_device)   # the LCD's speaker says "Test"
                 pipe.sent_log.append((round(time.time(), 1), "VOICE TEST"))
                 self._send(200, json.dumps({"ok": ok, "why": why}).encode(), "application/json")
+            elif u.path == "/power" and q.get("action", [""])[0] == "off":
+                why = pipe.request_power_off()
+                self._send(200 if why is None else 409, json.dumps({"ok": why is None, "why": why}).encode(),
+                           "application/json")
             elif u.path == "/lcd_theme" and q.get("mode", [""])[0] in ("dark", "light", "toggle"):
                 ui = pipe.whisplay_ui
                 if ui is None:
