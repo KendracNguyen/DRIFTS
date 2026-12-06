@@ -248,3 +248,54 @@ def test_app_buzzer_constant_and_stop():
     out.app_outputs(motor=True, buzzer=True)
     out.handle("BEEP")
     assert out.beep_until < clock.t                         # busy: no beep on top
+
+
+def test_esp_alert_waits_for_start_driving():
+    out, _, _ = make()
+    inner = FakeLink()
+    now = time.time()
+    link = ActuatorLink(inner, out, clock=lambda: now)
+    driving = {"on": False}
+    link.armed = lambda: driving["on"]
+    inner.state.update(alert=True, updated=now)
+    link.outputs.set_esp_alert(link.esp_alerting() and link.armed())   # what the watch thread does
+    assert not out.esp_alert and not out.apply().motor   # parked: the ESP32's alert is ignored
+    driving["on"] = True
+    link.outputs.set_esp_alert(link.esp_alerting() and link.armed())
+    assert out.esp_alert and out.apply().motor
+
+
+def test_each_start_is_logged_with_its_cause(caplog):
+    out, _, clock = make()
+    with caplog.at_level("INFO", logger="drifts.actuators"):
+        out.app_outputs(True, False)
+        out.apply()
+        out.apply()
+        clock.t += 4                                    # the app stopped refreshing
+        out.apply()
+    msgs = [r.getMessage() for r in caplog.records if "[OUT]" in r.getMessage()]
+    assert msgs == ["[OUT] Motors/buzzer ON: app-seat", "[OUT] Motors/buzzer off"]
+    snap = out.snapshot()
+    assert snap["last_on"]["sources"] == ["app-seat"] and snap["sources"] == []
+
+
+def test_live_gates_the_esp_alert_with_the_session(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_privacy import make as make_pipe
+    p = make_pipe(tmp_path)
+    p.session_required = True
+    assert p.alerts_armed() is False
+    p.set_session(True)
+    assert p.alerts_armed() is True
+
+
+def test_esp_alert_not_followed_by_default():
+    inner = FakeLink()
+    link = wrap_link(inner, AlertConfig(outputs="pi"))
+    try:
+        assert link.follow_esp is False
+        assert wrap_link(FakeLink(), AlertConfig(outputs="pi", follow_esp_alert=True)).follow_esp is True
+    finally:
+        pass

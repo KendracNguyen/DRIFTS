@@ -134,6 +134,9 @@ class AlertConfig:
     # No drowsy alert until the driver taps Start Driving in the phone app (POST /session?on=1);
     # until then the LCD says "Hit Start Driving on the app". false = alert whenever the camera runs.
     wait_for_start: bool = True
+    # The ESP32's own alert decision (its old score from the Pi's eye scores + OBD / G29) also
+    # fires the Pi's motors. Off: the Pi decides alone (its score already has the G29's 30 %).
+    follow_esp_alert: bool = False
 
     def __post_init__(self):
         if self.outputs not in ("esp", "pi"):

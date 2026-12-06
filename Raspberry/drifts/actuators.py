@@ -19,7 +19,8 @@ The Pi copies the ESP32 firmware's patterns (config.h), so the alert feels the s
     TEST:m:b     motors m ms, buzzer b ms (the phone app's Test buttons)
     STOP         stop everything
 The ESP32 still gets every command (ActuatorLink forwards them): it keeps its score and its
-status. The Pi also fires while the ESP32 reports its own alert (OBD / driving).
+status. Its own alert decision does not fire the Pi's motors unless [alert] follow_esp_alert
+= true (then only after Start Driving). Every start is logged: "[OUT] Motors/buzzer ON: <why>".
 
 Bench test, with the service stopped (sudo systemctl stop drifts):
     python -m drifts.actuators --test motor        # 2 s of motors
@@ -156,6 +157,8 @@ class PiActuators:
         self.app_since: dict = {"motor": None, "buzzer": None}
         self.app_until: dict = {"motor": 0.0, "buzzer": 0.0}
         self.applied: Optional[Plan] = None
+        self.sources: tuple = ()                     # what is driving the outputs now (logged on change)
+        self.last_on: Optional[dict] = None          # the last time they started: when and why
         self.pins.output(cfg.motor_pin, 0)
         self.pins.output(cfg.buzzer_pin, self._buzzer_level(False))
 
@@ -238,6 +241,24 @@ class PiActuators:
     def _camera_alert(self, now: float) -> bool:
         return self.alert_since is not None and now < self.alert_until
 
+    def active_sources(self, now: float) -> tuple:
+        """Why the outputs are on now: camera (DROWSY), esp (the ESP32's own OBD / G29
+        alert), app-seat / app-audio (the phone app), test, beep. Empty when quiet."""
+        out = []
+        if self._camera_alert(now):
+            out.append("camera")
+        if self.esp_alert:
+            out.append("esp")
+        if self._app_on("motor", now):
+            out.append("app-seat")
+        if self._app_on("buzzer", now):
+            out.append("app-audio")
+        if now < self.motor_until or now < self.buzzer_until:
+            out.append("test")
+        if now < self.beep_until:
+            out.append("beep")
+        return tuple(out)
+
     def _busy(self, now: float) -> bool:
         return (self._camera_alert(now) or self.esp_alert or self._app_on("motor", now)
                 or self._app_on("buzzer", now) or now < self.motor_until or now < self.buzzer_until)
@@ -264,7 +285,17 @@ class PiActuators:
         return int(on) if self.cfg.buzzer_kind != "active_low" else int(not on)
 
     def apply(self, now: Optional[float] = None) -> Plan:
+        now = self._clock() if now is None else now
         p = self.plan(now)
+        src = self.active_sources(now)
+        if src != self.sources:                   # each start / stop is logged once, with its cause
+            if src:
+                log.info("[OUT] Motors/buzzer ON: %s", ", ".join(src))
+                if not self.sources:
+                    self.last_on = {"t": time.time(), "sources": list(src)}
+            else:
+                log.info("[OUT] Motors/buzzer off")
+            self.sources = src
         last = self.applied
         if last is None or p.motor != last.motor:
             duty = max(0, min(100, self.cfg.motor_duty))
@@ -314,7 +345,8 @@ class PiActuators:
         return {"motor": p.motor, "buzzer": p.buzzer, "alert": self._camera_alert(now) or self.esp_alert,
                 "buzzer_pattern": self.buzzer_pattern,
                 "app": {"seat": self._app_on("motor", now), "audio": self._app_on("buzzer", now)},
-                "esp_alert": self.esp_alert, "pins": {"motor": self.cfg.motor_pin, "buzzer": self.cfg.buzzer_pin},
+                "esp_alert": self.esp_alert, "sources": list(self.active_sources(now)),
+                "last_on": self.last_on, "pins": {"motor": self.cfg.motor_pin, "buzzer": self.cfg.buzzer_pin},
                 "hardware": not isinstance(self.pins, FakePins)}
 
 
@@ -330,6 +362,10 @@ class ActuatorLink:
     def __init__(self, inner, outputs: PiActuators, clock: Callable[[], float] = time.time):
         self.inner, self.outputs, self._clock = inner, outputs, clock
         self._stop = threading.Event()
+        # The ESP32's own alert (OBD / G29 driving) fires the motors only while this says so:
+        # live.py sets it to the Start Driving gate, so a parked car stays quiet.
+        self.armed: Callable[[], bool] = lambda: True
+        self.follow_esp = True                 # [alert] follow_esp_alert (wrap_link): off by default
 
     def start(self) -> None:
         self.inner.start()
@@ -362,7 +398,7 @@ class ActuatorLink:
     def _watch_esp(self) -> None:
         while not self._stop.wait(0.25):
             try:
-                self.outputs.set_esp_alert(self.esp_alerting())
+                self.outputs.set_esp_alert(self.follow_esp and self.esp_alerting() and self.armed())
             except Exception:
                 log.exception("Pi alert outputs: ESP32 alert watch")
 
@@ -376,7 +412,10 @@ def wrap_link(link, cfg):
         return link
     log.info("Alert outputs on the Pi: motors GPIO %d, buzzer GPIO %d (%s)",
              cfg.motor_pin, cfg.buzzer_pin, cfg.buzzer_kind)
-    return ActuatorLink(link, PiActuators(cfg))
+    out = ActuatorLink(link, PiActuators(cfg))
+    if not cfg.follow_esp_alert:
+        out.follow_esp = False
+    return out
 
 
 # -- bench tool ------------------------------------------------------------------------------
