@@ -265,9 +265,21 @@ function piPushSession(on) {
     .then(r => r.ok).catch(() => false);
 }
 
+const PI_START_HOW = { voice: 'by voice', button: 'with its button', auto: 'automatically (no answer)' };
+
 function piSessionTick() {
-  if (!piOnline() || !PI.st || !PI.st.session || !appState.sessionActive) return;
-  if (PI.st.session.driving || Date.now() - PI_SESSION.sentAt < 2000) return;
+  if (!piOnline() || !PI.st || !PI.st.session) return;
+  const s = PI.st.session;
+  // Started on the DRIFTS Pi itself (its start menu: "Start driving", the button, or no
+  // answer in 30 s): the app follows, once per drive, so "I have arrived" still ends it here.
+  if (!appState.sessionActive && s.driving && s.by && s.by !== 'app' && s.since !== PI_SESSION.followed
+      && Date.now() - PI_SESSION.sentAt > 3000) {
+    PI_SESSION.followed = s.since;
+    startDrivingSession({ fromPi: s.by });
+    return;
+  }
+  if (!appState.sessionActive) return;
+  if (s.driving || Date.now() - PI_SESSION.sentAt < 2000) return;
   logEvent('[PI] The DRIFTS module missed Start Driving (restarted?). Sending it again.', 'warn');
   piPushSession(true);
 }

@@ -771,8 +771,47 @@ def view_face(c: Canvas, st: UiState, ctx: dict) -> None:
     c.text(120, 256, "Keep your face in the oval", 12, 400, MUTED, "mm")
 
 
+def _menu_card(c: Canvas, x0: float, y0: float, x1: float, y1: float, ico: str, title: str,
+               say: str, btn: str) -> None:
+    cx = (x0 + x1) / 2
+    c.rrect(x0, y0, x1, y1, 10, fill=SURFACE)
+    icon(c, ico, cx, y0 + 20, ACCENT, 22, bg=SURFACE)
+    c.text(cx, y0 + 46, title, _fit_size(c, title, x1 - x0 - 12, 16, 700), 700, INK, "mm")
+    c.text(cx, y0 + 66, say, _fit_size(c, say, x1 - x0 - 10, 11, 600), 600, ACCENT, "mm")
+    c.text(cx, y0 + 82, btn, _fit_size(c, btn, x1 - x0 - 10, 11, 400), 400, MUTED, "mm")
+
+
+def view_menu(c: Canvas, st: UiState, ctx: dict) -> None:
+    """The start menu, at either width (240 portrait, 280 landscape): two choices, said aloud,
+    pressed on the button or tapped in the phone app."""
+    m = ctx.get("menu") or {}
+    w = c.size[0]
+    land = w > W
+    c.text(w / 2, 50 if land else 54, "Ready to drive?", 19, 700, INK, "mm")
+    top, bot = (66, 160) if land else (72, 168)
+    gap, pad = 10, 12
+    mid = w / 2
+    _menu_card(c, pad, top, mid - gap / 2, bot, "car", "Driving", "Say \u201cStart driving\u201d", "or press the button")
+    _menu_card(c, mid + gap / 2, top, w - pad, bot, "target", "Calibration", "Say \u201cStart calibration\u201d",
+               "or hold the button")
+    if ctx.get("banner"):
+        return
+    y = bot + (20 if land else 24)
+    line = "Listening\u2026 or use the DRIFTS app" if m.get("listening") else "or choose on the DRIFTS app"
+    size = _fit_size(c, line, w - 50, 12, 500)
+    tw = c.width(line, size, 500)
+    x = w / 2 - (tw + 20) / 2
+    icon(c, "mic" if m.get("listening") else "phone", x + 7, y, ACCENT if m.get("listening") else MUTED, 14)
+    c.text(x + 20, y, line, size, 500, INK if m.get("listening") else MUTED, "lm")
+    if m.get("auto_left") is not None:
+        t = f"No answer: driving starts in {m['auto_left']} s"
+        c.text(w / 2, y + 24, t, _fit_size(c, t, w - 30, 12, 600), 600, MUTED, "mm")
+
+
 def view_start(c: Canvas, st: UiState, ctx: dict) -> None:
     """Parked: no alerts until the driver taps Start Driving in the phone app."""
+    if ctx.get("menu"):
+        return view_menu(c, st, ctx)
     c.circle(120, 104, 44, fill=SURFACE)
     c.rrect(104, 76, 136, 132, 6, outline=ACCENT, width=3)          # a smartphone
     c.rrect(110, 84, 130, 118, 2, fill=ACCENT)
@@ -827,6 +866,8 @@ def _render_land(st: UiState, now: float, view: str, banner: Optional[str], ctx:
     c = Canvas((H, W))
     if view == "score":
         view_score_land(c, st, ctx)
+    elif view == "start" and ctx.get("menu"):
+        view_menu(c, st, ctx)
     elif view == "face":
         view_face_land(c, st, ctx)
     else:
@@ -1452,6 +1493,13 @@ class WhisplayUI:
         self.awake_ok_until = 0.0               # "Thank you" until
         # The face check and the calibration (drifts/startup.py): needs the camera pipeline's
         # hooks (frame for the face check, calibrate). Who is driving is set in the phone app.
+        # The start menu (Start calibration / Start driving): hooks["session"](on, by) starts the
+        # drive, hooks["listener"] hears the spoken choice (drifts/voice_cmd.py)
+        self.listener = self.hooks.get("listener") if getattr(cfg, "voice_commands", True) else None
+        self.menu_on = False
+        self._menu_first = True                 # the boot's menu: spoken prompt + auto start
+        self.menu_auto_at: Optional[float] = None
+        self._drive_after_calib: Optional[str] = None   # how the driver chose: drive once calibrated
         self.startup = None
         if cfg.face_check and "calibrate" in self.hooks:
             from drifts.startup import StartupFlow
@@ -1588,6 +1636,11 @@ class WhisplayUI:
         if self.startup is not None and self.startup.active and self.startup.button(event, now):
             self.presses.append((now, event, "startup"))
             return
+        if self.menu_on and event in ("short", "long", "double"):
+            did = self.menu_choose("drive" if event == "short" else "calibrate", "button", now)
+            self.presses.append((now, event, did))
+            log.info("[UI] button %s -> %s", event, did)
+            return
         if self.awake_active(now) and event in ("short", "double", "long", "hold"):
             self.confirm_awake(now, "button")   # backup for the voice reply
             did = "awake confirmed"
@@ -1618,6 +1671,97 @@ class WhisplayUI:
         self.presses.append((now, action, did))
         del self.presses[:-50]
 
+    # ------------------------------------------------------------ start menu
+    def _menu_wanted(self, st: UiState) -> bool:
+        return bool(getattr(self.cfg, "start_menu", True)) and "session" in self.hooks and st.session is False
+
+    def _menu_open(self, now: float) -> None:
+        self.menu_on = True
+        self.menu_auto_at = None
+        if self.startup is not None and self.startup.phase == "off":
+            self.startup.stop()                    # the face check runs only if "calibrate" is chosen
+        if self._menu_first and self.cfg.voice:
+            self.speaker.play("START_MENU", now)
+        if self.listener is not None:
+            self.listener.start(muted=lambda: self.speaker.playing(time.monotonic()))
+        log.info("[UI] Start menu%s", " (spoken prompt, auto start)" if self._menu_first else "")
+
+    def _menu_close(self, unload: bool = False) -> None:
+        self.menu_on = False
+        self.menu_auto_at = None
+        self._menu_first = False
+        if self.listener is not None:
+            self.listener.unload() if unload else self.listener.stop()
+
+    def menu_choose(self, choice: str, how: str, now: float) -> str:
+        """The driver picked from the start menu: "drive", "calibrate" or "repeat".
+        how: "voice", "button" or "auto" (no answer in time)."""
+        if not self.menu_on:
+            return "menu closed"
+        log.info("[UI] Start menu: %s (%s)", choice, how)
+        if choice == "repeat":
+            if self.cfg.voice:
+                self.speaker.play("START_MENU", now)
+            if self.menu_auto_at is not None:
+                self.menu_auto_at = None            # the countdown starts again after the prompt
+            self._flash("Repeating the options", now)
+            return "menu repeat"
+        if choice == "calibrate":
+            self._menu_close()
+            if self.startup is not None:
+                self.startup.begin(now)            # face check, then "Look at the road"
+                self._drive_after_calib = how
+            else:
+                fn = self.hooks.get("calibrate")
+                if fn is not None:
+                    fn()
+                self._start_drive(how, now)
+            return "menu calibrate"
+        self._start_drive(how, now)
+        return "menu drive"
+
+    def _start_drive(self, how: str, now: float) -> None:
+        self._drive_after_calib = None
+        if self.menu_on or self.listener is not None:
+            self._menu_close(unload=True)          # the speech model's memory goes back to the camera
+        self._menu_first = False
+        fn = self.hooks.get("session")
+        if fn is not None:
+            fn(True, how)
+        if self.cfg.voice:
+            self.speaker.play("AUTO_DRIVE" if how == "auto" else "READY", now)
+        self._flash("Driving: alerts on", now, 2.5)
+
+    def _menu_rules(self, st: UiState, now: float, booted: bool, starting: bool) -> None:
+        if self._drive_after_calib is not None and not starting:
+            if st.session is False:                # calibrated: the drive starts now
+                self._start_drive(self._drive_after_calib, now)
+            else:
+                self._drive_after_calib = None     # the phone app started it meanwhile
+        want = (booted and self.shutdown_at is None and not starting and self._drive_after_calib is None
+                and self._menu_wanted(st))
+        if want and not self.menu_on:
+            self._menu_open(now)
+        elif not want and self.menu_on:
+            self._menu_close(unload=st.session is True)
+        if not self.menu_on:
+            return
+        auto_s = float(getattr(self.cfg, "start_menu_auto_s", 0) or 0)
+        if self._menu_first and auto_s > 0 and self.menu_auto_at is None and not self.speaker.playing(now):
+            self.menu_auto_at = now + auto_s       # counted from the end of the spoken prompt
+        cmd = self.listener.poll() if self.listener is not None else None
+        if cmd:
+            self.menu_choose(cmd, "voice", now)
+        elif self.menu_auto_at is not None and now >= self.menu_auto_at:
+            self.menu_choose("drive", "auto", now)
+
+    def menu_context(self, now: float) -> Optional[dict]:
+        if not self.menu_on:
+            return None
+        left = None if self.menu_auto_at is None else max(0, math.ceil(self.menu_auto_at - now))
+        return {"auto_left": left, "listening": bool(self.listener is not None and self.listener.listening),
+                "first": self._menu_first}
+
     # ------------------------------------------------------------ screen
     def _calib_rules(self, st: UiState, now: float) -> None:
         if self._calib and not st.calibrating:           # just finished (or was cancelled)
@@ -1633,7 +1777,8 @@ class WhisplayUI:
                   "listening": "listen" in self.hooks}
         elif now < self.awake_ok_until:
             aw = {"confirmed": True}
-        return {"awake": aw, "calib_done": self._calib_done if now < self._calib_done_until else None}
+        return {"awake": aw, "calib_done": self._calib_done if now < self._calib_done_until else None,
+                "menu": self.menu_context(now)}
 
     def view(self, st: UiState, booted: bool, now: Optional[float] = None):
         """welcome while starting; the awake check; a calibration from the app; else the score."""
@@ -1671,14 +1816,17 @@ class WhisplayUI:
         if self.actions["hold"] == "shutdown" and self.shutdown_at is None:
             held = self.button.held_for(now)
             if held >= self.cfg.long_s and self.cfg.hold_s:   # counting down to the shutdown
-                self.banner = f"Hold to shut down: {max(1, math.ceil(self.cfg.hold_s - held))}"
+                left = max(1, math.ceil(self.cfg.hold_s - held))
+                self.banner = f"Let go: calibrate · off in {left}" if self.menu_on else f"Hold to shut down: {left}"
                 self.banner_until = now + 0.3
         if booted and self.startup is not None and self.shutdown_at is None:
             if self.startup.phase == "off":
-                self.startup.begin(now)
+                if not self._menu_wanted(st):      # with the start menu the driver chooses
+                    self.startup.begin(now)
             elif self.startup.active:
                 self.startup.tick(st, now)
         starting = self.startup is not None and self.startup.active
+        self._menu_rules(st, now, booted, starting)
         if booted and self.shutdown_at is None:
             self._awake_rules(st, now)
         if self.cfg.voice and booted and self.shutdown_at is None and not starting:

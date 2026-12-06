@@ -103,6 +103,15 @@ class WhisplayConfig:
     # Start-up after the welcome screen (with the camera, drifts.live --whisplay): the face
     # check and a calibration with the camera on the LCD. The driver's name is set in the app.
     face_check: bool = True
+    # Start menu after the welcome screen (with [alert] wait_for_start): the LCD lists the
+    # choices and the speaker asks "Say: Start calibration, or: Start driving". The driver
+    # answers by voice (Vosk, offline), the button (press = drive, hold = calibrate) or the
+    # phone app. No answer in start_menu_auto_s seconds: driving starts with the last
+    # calibration (0 = wait). After "I have arrived" the menu returns without the spoken
+    # prompt or the auto start.
+    start_menu: bool = True
+    start_menu_auto_s: float = 30.0
+    voice_commands: bool = True                # listen for the spoken choices (needs vosk + its model)
 
 
 @dataclass

@@ -169,6 +169,7 @@ class Pipeline:
         # Driving session: with session_required ([alert] wait_for_start, set by build()), no
         # drowsy alert runs until the phone app's Start Driving (POST /session?on=1).
         self.session_required = False
+        self.session_by = "app"           # who started / ended the drive: app, voice, button, auto
         self.driving = False
         self.driving_since: Optional[float] = None
         self.perf = PerfMonitor()
@@ -714,9 +715,12 @@ class Pipeline:
         self._send_esp("RIG ON" if on else "RIG OFF")
         self.rig_on_sent = time.time()
 
-    def set_session(self, on: bool) -> None:
-        """Start Driving / I have arrived in the phone app. Ending a drive stops a running alert."""
+    def set_session(self, on: bool, by: str = "app") -> None:
+        """Start Driving / I have arrived in the phone app, or the LCD's start menu (by "voice",
+        "button" or "auto"). Ending a drive stops a running alert."""
         on = bool(on)
+        if on != self.driving:
+            self.session_by = by
         if on and not self.driving:
             self.driving_since = time.time()
         if not on and self.driving:
@@ -735,7 +739,8 @@ class Pipeline:
         return self.driving or not self.session_required
 
     def session_status(self) -> dict:
-        return {"driving": self.driving, "required": self.session_required, "since": self.driving_since}
+        return {"driving": self.driving, "required": self.session_required, "since": self.driving_since,
+                "by": self.session_by}
 
     def rig_drive(self, score: Optional[int], evt: Optional[str]) -> bool:
         """A driving score (0-100, 100 = smooth) and/or event from the G29 rig. Relayed only in RIG mode."""
@@ -1215,10 +1220,15 @@ def start_whisplay(pipe: Pipeline, args):
     try:
         from drifts.ui_model import state_from_live
         from drifts.whisplay_ui import WhisplayUI
-        hooks = {"calibrate": pipe.recalibrate}               # double press, and the start-up's calibration
+        cfg = load_config().whisplay
+        hooks = {"calibrate": pipe.recalibrate,               # double press, and the start-up's calibration
+                 "session": pipe.set_session}                 # the start menu's Start driving
         if pipe.face_on:
             hooks["frame"] = pipe.frame_for_lcd
-        ui = WhisplayUI(load_config().whisplay, sim=args.whisplay_sim, hooks=hooks)
+        if cfg.voice_commands and cfg.start_menu and pipe.session_required and not args.whisplay_sim:
+            from drifts.voice_cmd import CommandListener
+            hooks["listener"] = CommandListener(device=cfg.audio_device)   # "Start calibration" / "Start driving"
+        ui = WhisplayUI(cfg, sim=args.whisplay_sim, hooks=hooks)
     except Exception as exc:              # no HAT or driver: the dashboard still runs
         log.warning("Whisplay HAT not available (%s): running without the screen", exc)
         return None
