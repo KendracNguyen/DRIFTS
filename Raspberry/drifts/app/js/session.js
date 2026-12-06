@@ -160,7 +160,6 @@ function askCalibrationThenDrive() {
   const last = lastCalibrationAt();
   openSheet(`
     <div class="sheet-title">Before you drive</div>
-    <p class="sheet-text">New driver, or did the camera move? Calibrate so DRIFTS learns <b>your</b> eyes on the road.</p>
     <div class="sheet-actions sheet-actions-stack">
       <button class="ble-btn primary sheet-choice" id="btn-cal-new" onclick="beginDrive(true)">New calibration
         <small>Look at the road for about 3 seconds</small></button>
