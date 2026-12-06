@@ -31,7 +31,7 @@ def face_hint(landmarks, frame_w: int, frame_h: int) -> tuple:
     The preview shows the frame mirrored, so a face drawn on the left needs
     the driver to move to their right, like a mirror."""
     if not landmarks:
-        return False, "Look at the camera"
+        return False, "Look at the road"
     xs = [frame_w - p[0] for p in landmarks]               # mirrored, as on the LCD
     ys = [p[1] for p in landmarks]
     cx = (min(xs) + max(xs)) / 2 / frame_w

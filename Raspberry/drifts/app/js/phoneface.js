@@ -295,7 +295,7 @@ function pfFaceScore(g) {
 // Is the face in the oval? The same rules as the Pi's LCD check (drifts/startup.py face_hint),
 // in the mirrored (selfie) view the driver sees.
 function pfFaceHint(lm) {
-  if (!lm || !lm.length) return { ok: false, hint: 'Look at the camera' };
+  if (!lm || !lm.length) return { ok: false, hint: 'Look at the road' };
   let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
   for (const p of lm) {
     const x = 1 - p.x;

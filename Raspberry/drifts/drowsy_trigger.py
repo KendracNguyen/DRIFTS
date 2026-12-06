@@ -43,6 +43,11 @@ class DrowsyTrigger:
         self.active = False          # DROWSY sent and not yet cleared
         self.sent = 0
 
+    def reset(self) -> None:
+        """A new drive (or the end of one): forget any episode, keep the sensitivity."""
+        self.drowsy_since = self.alert_since = self.last_sent = None
+        self.active = False
+
     def update(self, now: float, state: Optional[str], urgent: bool = False) -> Optional[str]:
         """state: the face's "drowsy" / "alert" / "no_face" (None = unknown).
         urgent: already confirmed (the head dropped down, HeadDown): no confirm_s wait.

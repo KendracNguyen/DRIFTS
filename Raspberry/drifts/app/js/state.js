@@ -18,7 +18,10 @@ const appState = {
   gyroRate: 0.0,
   drivingAnomalyScore: 0, // 0 - 100, from the G29 wheel / ATS / car (opens a camera check above 50)
   motionAnomalyScore: 0,  // 0 - 100, from the phone's own motion sensors: measured, < 1 % of the score
-  anomalyDecayPerSec: 69,       // driving / motion anomaly fades this many points a second
+  // Driving / motion anomaly fades this many points a second. 69 (the old per-frame 1.15 at 60 fps)
+  // cleared a swerve in under a second, so the driving 30 % hardly showed in the score; at 10 a
+  // drift-and-jerk (+60) costs about 17 points and fades over ~6 s.
+  anomalyDecayPerSec: 10,
 
   // Stage 2: Face Detection (MediaPipe Live Camera)
   visionActive: false,

@@ -45,7 +45,7 @@ def face_points(cx, cy, size, w=640, h=480):
 
 # ---------------------------------------------------------------- face position hints
 def test_face_hints():
-    assert face_hint(None, 640, 480) == (False, "Look at the camera")
+    assert face_hint(None, 640, 480) == (False, "Look at the road")
     assert face_hint(face_points(0.5, 0.5, 0.45), 640, 480) == (True, "Face in frame")
     assert face_hint(face_points(0.5, 0.5, 0.12), 640, 480)[1] == "Come closer"
     assert face_hint(face_points(0.5, 0.5, 0.9), 640, 480)[1] == "Move back a little"
@@ -152,5 +152,5 @@ def test_status_face_fit_for_the_app_calibration(tmp_path):
     p.camera.landmarks = face_points(0.25, 0.5, 0.45)
     assert p.face_fit()["ok"] is False and p.face_fit()["hint"] == "Move right"
     p.camera.landmarks = None
-    assert p.face_fit()["hint"] == "Look at the camera"
+    assert p.face_fit()["hint"] == "Look at the road"
     assert "face_fit" in p.status()

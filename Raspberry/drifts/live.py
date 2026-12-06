@@ -166,6 +166,11 @@ class Pipeline:
         self.rig_at = 0.0
         self.rig_on_sent = 0.0
         self.rig_events: collections.deque = collections.deque(maxlen=8)    # (t, type)
+        # Driving session: with session_required ([alert] wait_for_start, set by build()), no
+        # drowsy alert runs until the phone app's Start Driving (POST /session?on=1).
+        self.session_required = False
+        self.driving = False
+        self.driving_since: Optional[float] = None
         self.perf = PerfMonitor()
         # Extension points (Tokyo uses them): per-frame callbacks f(pipe, now),
         # extra status fields, and fields overlaid on the ESP32 snapshot (e.g.
@@ -514,7 +519,8 @@ class Pipeline:
                     self.sent_log.append((round(now, 1), f"EYE:{int(score)}"))
                 # The eye score alone can't reach Intervention 2 (0.7 x eye + 0.3 x driving),
                 # so a drowsy face is confirmed to the ESP32 as DROWSY: buzzer + motors.
-                if self.send_eye and self.face_on and not getattr(self.args, "no_drowsy", False):
+                if (self.send_eye and self.face_on and not getattr(self.args, "no_drowsy", False)
+                        and self.alerts_armed()):
                     f = self.camera.face
                     state = f.get("state") if f.get("found") else "no_face"
                     # Head dropped forward: always an alert, no confirm wait (drifts/drowsy_trigger.py)
@@ -670,6 +676,29 @@ class Pipeline:
         self._send_esp("RIG ON" if on else "RIG OFF")
         self.rig_on_sent = time.time()
 
+    def set_session(self, on: bool) -> None:
+        """Start Driving / I have arrived in the phone app. Ending a drive stops a running alert."""
+        on = bool(on)
+        if on and not self.driving:
+            self.driving_since = time.time()
+        if not on and self.driving:
+            self.driving_since = None
+            if self.drowsy_trigger.active:
+                self._send_esp("NOT_DROWSY")
+        if on != self.driving:
+            self.drowsy_trigger.reset()
+            self.head_down.since = self.head_down.lost_at = None
+            self.head_down.down = False
+        self.driving = on
+        log.info("[SESSION] %s", "Start Driving: alerts on" if on else "Arrived: alerts off until Start Driving")
+
+    def alerts_armed(self) -> bool:
+        """Drowsy alerts run: always without the Start Driving gate, else only while driving."""
+        return self.driving or not self.session_required
+
+    def session_status(self) -> dict:
+        return {"driving": self.driving, "required": self.session_required, "since": self.driving_since}
+
     def rig_drive(self, score: Optional[int], evt: Optional[str]) -> bool:
         """A driving score (0-100, 100 = smooth) and/or event from the G29 rig. Relayed only in RIG mode."""
         if not self.rig_mode:
@@ -704,6 +733,7 @@ class Pipeline:
                     "perf": self._perf, **capability(self.backend)},
             "esp": {**self.link.snapshot(), **self.esp_override}, "log": list(self.link.log_lines)[-12:],
             "drive_mode": self.rig_status(),
+            "session": self.session_status(),
             **self.extra_status,
             "capture": {"session": self.capture.session, "counts": self.capture.counts,
                         "dir": str(self.capture.root.resolve()), "pending": len(self._burst)},
@@ -931,6 +961,9 @@ def make_handler(pipe: Pipeline):
                 pipe.link.send_command(cmd)
                 pipe.sent_log.append((round(time.time(), 1), cmd))
                 self._send(200, b"ok", "text/plain")
+            elif u.path == "/session" and q.get("on", [""])[0] in ("0", "1"):
+                pipe.set_session(q["on"][0] == "1")        # Start Driving / I have arrived (phone app)
+                self._send(200, json.dumps(pipe.session_status()).encode(), "application/json")
             elif u.path == "/rig" and q.get("on", [""])[0] in ("0", "1"):
                 pipe.set_rig_mode(q["on"][0] == "1")       # RIG mode (G29 rig) or CAR mode
                 self._send(200, json.dumps(pipe.rig_status()).encode(), "application/json")
@@ -1053,6 +1086,9 @@ def build_parser(prog: str = "python -m drifts.live") -> argparse.ArgumentParser
     p.add_argument("--no-drowsy", action="store_true",
                    help="don't send DROWSY when the face mesh sees drowsiness (score only)")
     p.add_argument("--no-eye", action="store_true", help="show eye tracking but do not send EYE scores")
+    p.add_argument("--no-start-gate", action="store_true",
+                   help="alert whenever the camera runs, without waiting for Start Driving in the app "
+                        "(overrides [alert] wait_for_start)")
     p.add_argument("--work-width", type=int, default=320, help="detection resolution (lower = faster)")
     p.add_argument("--mirror", action="store_true", help="mirror the image (selfie view)")
     p.add_argument("--capture-dir", default="captures", help="where training frames are saved")
@@ -1102,6 +1138,7 @@ def build(args) -> Pipeline:
             from drifts.imx500_pose import SimPoseSource
             camera = SimPoseSource(inner=camera)
     pipe = Pipeline(camera, link, args)
+    pipe.session_required = bool(cfg.alert.wait_for_start) and not getattr(args, "no_start_gate", False)
     pipe.start()
     return pipe
 
