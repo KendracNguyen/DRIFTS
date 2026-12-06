@@ -219,3 +219,12 @@
   align-items: center;
 }
 .section-label:first-child { margin-top: 4px; }
+
+/* "Created by Team DRIFTS" line at the bottom of each tab (js/main.js) */
+.app-credit {
+  margin: 28px 0 8px;
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ios-subtext);
+}
