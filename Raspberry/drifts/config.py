@@ -122,6 +122,9 @@ class AlertConfig:
     motor_pwm_hz: int = 200                    # PWM rate when motor_duty < 100
     max_alert_s: float = 20.0                  # an alert stops this long after the last DROWSY
     gpiochip: int = 0                          # /dev/gpiochip0 on a Pi Zero 2 W (Pi 5: 4)
+    # No drowsy alert until the driver taps Start Driving in the phone app (POST /session?on=1);
+    # until then the LCD says "Hit Start Driving on the app". false = alert whenever the camera runs.
+    wait_for_start: bool = True
 
     def __post_init__(self):
         if self.outputs not in ("esp", "pi"):

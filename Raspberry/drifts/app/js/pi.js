@@ -252,6 +252,26 @@ function piOutputsTick() {
     .catch(() => { PI_OUT.last = ''; });               // try again on the next tick
 }
 
+// ---- Driving session -> the Pi: no drowsy alert there until Start Driving ([alert] wait_for_start).
+// Sent on Start Driving / I have arrived, and again if the Pi restarted mid-drive. A phone that
+// isn't driving never sends "off" by itself, so a second phone can't end someone else's drive.
+const PI_SESSION = { sentAt: 0 };
+
+function piPushSession(on) {
+  if (!piOnline()) return Promise.resolve(false);
+  PI_SESSION.sentAt = Date.now();
+  return fetch(piUrl('/session?on=' + (on ? 1 : 0)), { method: 'POST' })
+    .then(r => r.ok).catch(() => false);
+}
+
+function piSessionTick() {
+  if (!piOnline() || !PI.st || !PI.st.session || !appState.sessionActive) return;
+  if (PI.st.session.driving || Date.now() - PI_SESSION.sentAt < 2000) return;
+  logEvent('[PI] The DRIFTS module missed Start Driving (restarted?). Sending it again.', 'warn');
+  piPushSession(true);
+}
+
 setInterval(piOutputsTick, 250);
+setInterval(piSessionTick, 1000);
 setInterval(() => { rigTick(); rigRender(); }, 250);
 initPiMode();

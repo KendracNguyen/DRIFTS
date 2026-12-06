@@ -99,7 +99,8 @@ function updateFusionPipeline() {
   const prevBand = appState.scoreBand || 'ok';
   const redByScore = appState.liveScore < 45 || (prevBand === 'red' && appState.liveScore < 55);
   const cautionByScore = appState.liveScore < 70 || (prevBand !== 'ok' && appState.liveScore < 78);
-  if (redByScore || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown))) {
+  // No alert of any kind until Start Driving: parked, the wheel or a face can't set off the seat or buzzer
+  if (appState.sessionActive && (redByScore || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown)))) {
     appState.scoreBand = 'red';
     color = '#FF3B30';
     statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
@@ -125,7 +126,7 @@ function updateFusionPipeline() {
     } else {
       setInterventionState('audio', false);
     }
-  } else if (appState.drivingAnomalyScore >= 50 || cautionByScore) {
+  } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || cautionByScore)) {
     appState.scoreBand = 'caution';
     appState.criticalStateStart = null;
     color = '#FF9500';

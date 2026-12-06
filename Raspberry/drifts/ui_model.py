@@ -105,6 +105,9 @@ class UiState:
     calib_prompt: Optional[str] = None  # the current pose, e.g. "Close your eyes"
     calib_step: Optional[int] = None    # 1-based
     calib_total: Optional[int] = None
+    # Driving session: False = waiting for Start Driving in the app (no alerts; the LCD says so),
+    # True = driving, None = no Start Driving gate (alerts whenever the camera runs)
+    session: Optional[bool] = None
     # Labelling
     demo: bool = False                  # example or simulated data: the screen says DEMO
     t: float = 0.0                      # wall-clock time of this state
@@ -168,6 +171,30 @@ def state_from_status(status: dict, linked: bool, fresh: bool = True, **extra) -
                    esp_linked=linked and fresh, fw=status.get("fw"), t=time.time(), **extra)
 
 
+EYE_SHARE, DRIVING_SHARE = 0.7, 0.3     # the alert score: 0.7 x face + 0.3 x driving (alertness.h)
+RIG_STALE_S = 5.0                       # the G29 rig posts its driving score once a second
+
+
+def rig_fresh(drive_mode: Optional[dict]) -> Optional[float]:
+    """The G29 rig's driving score (0-100, 100 = smooth) if rig mode is on and it is recent."""
+    d = drive_mode or {}
+    if d.get("mode") != "rig" or d.get("score") is None:
+        return None
+    age = d.get("age_s")
+    return float(d["score"]) if age is not None and age <= RIG_STALE_S else None
+
+
+def pi_score(eye: Optional[float], drive_mode: Optional[dict] = None) -> Optional[float]:
+    """The Pi's own alert score without the driving module: the face alone in a car, or
+    0.7 x face + 0.3 x the G29 rig's driving score in rig mode (the same split the ESP32 uses)."""
+    if eye is None:
+        return None
+    drv = rig_fresh(drive_mode)
+    if drv is None:
+        return eye
+    return round(EYE_SHARE * eye + DRIVING_SHARE * drv, 1)
+
+
 def calib_fields(c: Optional[dict]) -> dict:
     """UiState calibration fields from drifts.live's status["calib_ui"] (None = not calibrating)."""
     if not c:
@@ -188,15 +215,20 @@ def state_from_live(status: dict, stale_s: float = 5.0, now: Optional[float] = N
     face = status.get("face") or {}
     eyes = {"open": "open", "closed": "closed"}.get(eye.get("state"))
     pose_on = bool(pose.get("enabled")) or bool(status.get("face"))
+    sess = status.get("session") or {}
+    session = (bool(sess.get("driving")) if sess.get("required") else None) if sess else None
     if not linked:
-        # No driving module: the Pi's own score (the face) and its own drowsy alert, which
-        # also runs the Pi's buzzer and motors ([alert] outputs = "pi")
+        # No driving module: the Pi's own score, its own drowsy alert, which also runs the
+        # Pi's buzzer and motors ([alert] outputs = "pi")
         pi_out = esp.get("pi_out") or {}
-        score = eye.get("score")
+        score = pi_score(eye.get("score"), status.get("drive_mode"))
         alert = bool(status.get("drowsy_sent")) or bool(pi_out.get("alert"))
         band = band_for(score, alert=alert)
+        if session is False:          # parked, before Start Driving: no alert level, no voice
+            alert, band = False, NORMAL
         esp = {"score": score, "alert": alert,
-               "lvl": {NORMAL: "OK", CAUTION: "CAUTION", HIGH: "LOW"}.get(band)}
+               "lvl": {NORMAL: "OK", CAUTION: "CAUTION", HIGH: "LOW"}.get(band),
+               "drv_score": rig_fresh(status.get("drive_mode"))}
         fresh = True
     st = state_from_status(esp, linked=linked, fresh=fresh,
                            vision=True, camera_ok=status.get("error") is None and not status.get("camera_note"),
@@ -206,6 +238,6 @@ def state_from_live(status: dict, stale_s: float = 5.0, now: Optional[float] = N
                            calibrated=bool(pose.get("calibrated")) if pose_on else None,
                            **{"calib_progress": pose.get("calib_progress") if pose_on else None,
                               **calib_fields(status.get("calib_ui"))},
-                           demo=(status.get("esp") or {}).get("link") == "simulated")
+                           demo=(status.get("esp") or {}).get("link") == "simulated", session=session)
     st.t = now
     return st

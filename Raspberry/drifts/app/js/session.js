@@ -10,6 +10,7 @@ function handleArrivedSafely() {
   appState.sessionStartedAt = null;
   appState.ufasCeiling = 100;
   appState.cameraAlerts = 0;
+  if (typeof piPushSession === 'function') piPushSession(false);  // the Pi stops alerting until the next drive
   updateSessionButton();
   updateUfasAlertLine();
 
@@ -130,7 +131,49 @@ function unlockAudio() {
 
 function toggleDrivingSession() {
   if (appState.sessionActive) handleArrivedSafely();
-  else startDrivingSession();
+  else askCalibrationThenDrive();
+}
+
+// Start Driving asks first: a new calibration (a new driver, or the camera moved) or the last one
+const LAST_CAL_KEY = 'drifts-last-calibration';
+
+function lastCalibrationAt() {
+  try { const t = parseInt(localStorage.getItem(LAST_CAL_KEY), 10); return Number.isFinite(t) ? t : null; }
+  catch (e) { return null; }
+}
+
+function rememberCalibration() {
+  try { localStorage.setItem(LAST_CAL_KEY, String(Date.now())); } catch (e) {}
+}
+
+function calibrationAge(t) {
+  const min = Math.round((Date.now() - t) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
+}
+
+function askCalibrationThenDrive() {
+  const last = lastCalibrationAt();
+  openSheet(`
+    <div class="sheet-title">Before you drive</div>
+    <p class="sheet-text">New driver, or did the camera move? Calibrate so DRIFTS learns <b>your</b> eyes on the road.</p>
+    <div class="sheet-actions sheet-actions-stack">
+      <button class="ble-btn primary sheet-choice" id="btn-cal-new" onclick="beginDrive(true)">New calibration
+        <small>Look at the road for about 3 seconds</small></button>
+      <button class="ble-btn sheet-choice" id="btn-cal-last" onclick="beginDrive(false)">Use last calibration
+        <small>${last ? 'Calibrated ' + calibrationAge(last) : 'The calibration DRIFTS took when it started'}</small></button>
+      <button class="ble-btn" onclick="closeSheet()">Cancel</button>
+    </div>`);
+}
+
+function beginDrive(recalibrate) {
+  closeSheet();
+  startDrivingSession();                       // inside the tap: iOS motion / audio prompts still work
+  if (recalibrate && typeof startCameraCalibration === 'function') startCameraCalibration('home');
 }
 
 function startDrivingSession() {
@@ -153,6 +196,7 @@ function startDrivingSession() {
   beginTripLog();
   appState.lastFaceCheckAt = Date.now();
   enterDrivingMode();
+  if (typeof piPushSession === 'function') piPushSession(true);   // the Pi's alerts start now (js/pi.js)
   logEvent(`Driving session started. Full-screen alarm after ${lockoutThreshold()} camera alerts.`);
   if (anyInput) showToast('Driving session started. DRIFTS is monitoring.');
 }

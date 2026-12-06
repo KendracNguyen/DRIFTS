@@ -119,6 +119,7 @@ function camcalFinish(ok, why) {
     camcalHint('Calibration complete', 'ok');
     camcalSetPill('Calibrated', '#34C759');
     logEvent(`[CAL] ${CAMCAL.src === 'pi' ? 'Pi' : 'Phone'} camera calibrated: road pose saved.`);
+    if (typeof rememberCalibration === 'function') rememberCalibration();   // "Use last calibration" (js/session.js)
     CAMCAL.closeTimer = setTimeout(() => { camcalShow(false); CAMCAL.phase = 'idle'; homeCamRender(); },
                                    CAMCAL_SHOW_DONE_S * 1000);
   } else {
@@ -137,7 +138,7 @@ function camcalFit() {
   if (CAMCAL.src === 'pi') return (PI.st || {}).face_fit || null;   // null: the Pi has no face mesh
   const m = PHONEFACE.m;
   if (PHONEFACE.state !== 'running') return { ok: false, hint: 'Starting the camera…' };
-  return m && m.found ? m.fit : { ok: false, hint: 'Look at the camera' };
+  return m && m.found ? m.fit : { ok: false, hint: 'Look at the road' };
 }
 
 function camcalTick() {
@@ -156,7 +157,7 @@ function camcalTick() {
   if (CAMCAL.phase === 'fitting') {
     if (!fit) { camcalBeginRoadPose(); return; }            // no face check possible: straight to the pose
     oval.classList.toggle('ok', !!fit.ok);
-    camcalHint(fit.ok ? 'Face in the oval: hold it' : (fit.hint || 'Look at the camera'), fit.ok ? 'ok' : 'bad');
+    camcalHint(fit.ok ? 'Face in the oval: hold it' : (fit.hint || 'Look at the road'), fit.ok ? 'ok' : 'bad');
     if (fit.ok) {
       CAMCAL.okSince = CAMCAL.okSince || now;
       if (now - CAMCAL.okSince >= CAMCAL_FACE_OK_S * 1000) camcalBeginRoadPose();

@@ -109,7 +109,7 @@ BOOT_S = 4.0
 S = 2                       # drawn at 2x, then scaled down: smooth arcs and text
 
 # Every screen. The UI picks one by itself (WhisplayUI.view); there are no pages to flip.
-VIEWS = ("welcome", "calibration", "score", "awake", "shutdown", "face")
+VIEWS = ("welcome", "calibration", "score", "awake", "shutdown", "face", "start")
 DONE_S = 3.0                # "Calibration complete" stays this long
 
 
@@ -560,7 +560,7 @@ def view_calibration(c: Canvas, st: UiState, ctx: dict) -> None:
         for i, ln in enumerate(lines):
             c.text(120, y0 + i * 28, ln, 22, 700, INK, "mm")
         if st.face_found is False:
-            c.text(120, 206, "No face: look at the camera", 12, 500, YELLOW, "mm")
+            c.text(120, 206, "No face: look at the road", 12, 500, YELLOW, "mm")
         else:
             c.text(120, 206, "Hold it" if mode == "profile" else "Keep doing this", 12, 500, MUTED, "mm")
         _bar(c, st.calib_progress)
@@ -577,7 +577,7 @@ def view_calibration(c: Canvas, st: UiState, ctx: dict) -> None:
     c.text(120, 172, "Look at the road", 13, 500, INK, "mm")
     c.text(120, 189, "and hold still.", 13, 500, INK, "mm")
     if st.face_found is False:
-        status, col = "No face: look at the camera", YELLOW
+        status, col = "No face: look at the road", YELLOW
     else:
         status, col = "Face detected: hold position", MUTED
     c.text(120, 210, status, 11, 500, col, "mm")
@@ -590,7 +590,7 @@ def _score_rows(st: UiState) -> list:
         if st.vision and st.camera_ok is False:
             first = ("eye", "Waiting for the camera")
         else:
-            first = ("eye", "Look at the camera")
+            first = ("eye", "Look at the road")
         return [first, ("person", "Calibrate in the DRIFTS app")]
     if band == HIGH:
         return [("vibe", "Intervention active" if st.outputs_on else "Intervention pending"),
@@ -694,7 +694,7 @@ def view_face_land(c: Canvas, st: UiState, ctx: dict) -> None:
         if p > 0:
             c.rrect(40, 210, 40 + max(12, (H - 80) * p), 222, 6, fill=ACCENT)
         return
-    hint = face.get("hint") or "Look at the camera"
+    hint = face.get("hint") or "Look at the road"
     tw = c.width(hint, 16, 700)
     x = H / 2 - (tw + 24) / 2
     icon(c, "check" if ok else "warning", x + 9, 190, col, 18)
@@ -767,8 +767,19 @@ def view_face(c: Canvas, st: UiState, ctx: dict) -> None:
             c.rrect(30, 246, 30 + max(12, 180 * p), 258, 6, fill=ACCENT)
         return
     icon(c, "check" if ok else "warning", 46, 226, col, 18)
-    c.text(64, 226, face.get("hint") or "Look at the camera", 16, 700, INK, "lm")
+    c.text(64, 226, face.get("hint") or "Look at the road", 16, 700, INK, "lm")
     c.text(120, 256, "Keep your face in the oval", 12, 400, MUTED, "mm")
+
+
+def view_start(c: Canvas, st: UiState, ctx: dict) -> None:
+    """Parked: no alerts until the driver taps Start Driving in the phone app."""
+    c.circle(120, 104, 44, fill=SURFACE)
+    c.rrect(104, 76, 136, 132, 6, outline=ACCENT, width=3)          # a smartphone
+    c.rrect(110, 84, 130, 118, 2, fill=ACCENT)
+    c.circle(120, 125, 2.4, fill=ACCENT)
+    c.text(120, 172, "Hit Start Driving", 20, 700, INK, "mm")
+    c.text(120, 198, "on the DRIFTS app", 15, 500, INK, "mm")
+    c.text(120, 230, "Alerts start when you drive", 12, 400, MUTED, "mm")
 
 
 def view_shutdown(c: Canvas, st: UiState, ctx: dict) -> None:
@@ -782,7 +793,7 @@ def view_shutdown(c: Canvas, st: UiState, ctx: dict) -> None:
 
 
 DRAW = {"welcome": view_welcome, "calibration": view_calibration, "score": view_score,
-        "shutdown": view_shutdown, "face": view_face}
+        "shutdown": view_shutdown, "face": view_face, "start": view_start}
 
 
 def render(st: UiState, now: float, page=0, booted: bool = True, banner: Optional[str] = None,
@@ -1639,6 +1650,8 @@ class WhisplayUI:
             return "score"                          # an alert always shows the score
         if st.calibrating or now < self._calib_done_until:
             return "calibration"
+        if st.session is False:
+            return "start"                          # parked: "Hit Start Driving on the app"
         return "score"
 
     def tick(self, st: UiState, now: float):
@@ -1792,6 +1805,7 @@ def gallery(out_dir: Path) -> Path:
         ("09_awake_check", demo_state(30), "awake", {"awake": {"left": 7.0, "window": 10.0}}),
         ("10_awake_confirmed", demo_state(30), "awake", {"awake": {"confirmed": True}}),
         ("11_shutting_down", demo_state(92), "shutdown", {}),
+        ("12_start_driving", demo_state(92, session=False), "start", {}),
         ("14_face_check", demo_state(92), "face", {"face": {"img": _sample_face(), "ok": False, "hint": "Move left"}}),
         ("15_face_calibrating", demo_state(92), "face",
          {"face": {"img": _sample_face(), "calibrating": True, "progress": 0.55}}),
