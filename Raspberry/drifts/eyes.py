@@ -159,3 +159,31 @@ class EyeTracker:
             self._misses += 1
             state = CLOSED if self._misses >= self.closed_frames else OPEN
         return EyeObservation(state, face_box, eye_boxes)
+
+
+class ClearFade:
+    """Fast recovery for the eye score (the LCD's number). PERCLOS looks back 60 s, so after
+    a long eye closure the score would sit low for up to a minute however alert the driver is.
+    Once the driver shows no sign of fatigue (face in view, eyes open, not yawning, not
+    drowsy, head up) for start_s, that history fades out over fade_s. Any sign resets it.
+    The phone app does the same (js/fusion.js clearFade), so both recover alike."""
+
+    def __init__(self, start_s: float = 3.0, fade_s: float = 12.0):
+        self.start_s, self.fade_s = start_s, fade_s
+        self.since: Optional[float] = None
+
+    def update(self, now: float, clear: bool) -> float:
+        """How much of the eye penalty still counts: 1 = all of it, 0 = none."""
+        if not clear:
+            self.since = None
+            return 1.0
+        if self.since is None:
+            self.since = now
+        return max(0.0, min(1.0, 1.0 - (now - self.since - self.start_s) / self.fade_s))
+
+    def clear_for(self, now: float) -> float:
+        return 0.0 if self.since is None else now - self.since
+
+    @staticmethod
+    def apply(score, k: float):
+        return None if score is None else round(100 - (100 - score) * k)
