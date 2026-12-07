@@ -120,6 +120,13 @@
         <button class="home-greeting-set" id="home-greeting-set" onclick="openProfileName()" hidden>Add your name</button>
       </div>
 
+      <!-- DRIVING SESSION: START DRIVING / I HAVE ARRIVED (right under the welcome) -->
+      <button class="btn-arrived btn-start" id="btn-session" onclick="toggleDrivingSession()">
+        <svg id="btn-session-icon-start" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
+        <svg id="btn-session-icon-end" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+        <span id="btn-session-lbl">Start Driving</span>
+      </button>
+
       <!-- LAST TRIP (js/tripview.js): only while parked, after a trip; tap for Trip Analysis -->
       <div id="last-trip-wrap" hidden>
         <div class="section-label"><span>Last Trip</span><span id="lt-meta" style="font-size:10.5px;color:#8E8E93;text-transform:none;"></span></div>
@@ -336,12 +343,6 @@
         </div>
       </div>
 
-      <!-- DRIVING SESSION: START DRIVING / I HAVE ARRIVED -->
-      <button class="btn-arrived btn-start" id="btn-session" onclick="toggleDrivingSession()">
-        <svg id="btn-session-icon-start" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
-        <svg id="btn-session-icon-end" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        <span id="btn-session-lbl">Start Driving</span>
-      </button>
     </div>
 
     <!-- ==================== TRIP ANALYSIS (js/tripview.js) ==================== -->
