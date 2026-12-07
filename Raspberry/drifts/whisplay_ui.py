@@ -1512,6 +1512,19 @@ class WhisplayUI:
         if hasattr(self.board, "on_joystick"):
             self.board.on_joystick(lambda d: self._joy.append(d))
 
+    SAY_ONCE_PER_S = {"LEVEL1": 60.0, "LEVEL2": 30.0}
+
+    def say(self, name: str, now: float) -> bool:
+        """Play a clip unless the same warning was said moments ago: the phone app (POST /say)
+        and this screen's own levels can both ask for LEVEL1. True if it was played."""
+        gap = self.SAY_ONCE_PER_S.get(name, 0.0)
+        if gap and any(n == name and now - t < gap for t, n in self.speaker.played[-10:]):
+            return False
+        if not self.cfg.voice or name not in self.speaker.files:
+            return False
+        self.speaker.play(name, now)
+        return True
+
     def _flash(self, text: str, now: float, s: float = 2.0) -> None:
         self.banner, self.banner_until = text, now + s
 
@@ -1832,7 +1845,7 @@ class WhisplayUI:
         if self.cfg.voice and booted and self.shutdown_at is None and not starting:
             name = self.voice.update(st, now, self.speaker.playing(now))
             if name:
-                self.speaker.play(name, now)
+                self.say(name, now)
         self.board.set_rgb(*((60, 0, 0) if self.shutdown_at is not None else led_color(st, now, booted)))
         banner = self.banner if now < self.banner_until else None
         view = self.view(st, booted, now)

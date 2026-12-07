@@ -1050,6 +1050,18 @@ def make_handler(pipe: Pipeline):
                     return
                 pattern = out.set_buzzer_pattern(q["mode"][0])
                 self._send(200, json.dumps({"buzzer_pattern": pattern}).encode(), "application/json")
+            elif u.path == "/say":
+                # The phone app's spoken warnings on the LCD speaker (Voice/phrases.json names)
+                ui = pipe.whisplay_ui
+                name = q.get("name", [""])[0].upper()
+                if ui is None:
+                    self._send(409, b"no LCD speaker", "text/plain")
+                    return
+                if name not in ("LEVEL1", "LEVEL2", "RECOVERED"):
+                    self._send(400, b"unknown phrase", "text/plain")
+                    return
+                said = ui.say(name, time.monotonic())
+                self._send(200, json.dumps({"said": said}).encode(), "application/json")
             elif u.path == "/intervention":
                 # The phone app's own seat / audio interventions (its score, the full-screen alarm,
                 # the Sensors Test buttons): refreshed about once a second, off 3 s after it stops

@@ -66,7 +66,9 @@ function updateFusionPipeline() {
   // 3. Compute Unified Fusion Alertness Score
   const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found
     ? Math.min(CAMERA_CONFIG.gazeGradedMax, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
-  const eyePenalty = (isEyesClosed || isHeadDown) ? 85 : appState.perclos;
+  // No signs of fatigue right now: the slow parts of the score (PERCLOS looks back 60 s) fade out
+  const clearK = clearFade(now, face, isEyesClosed || isLookingAway || isHeadDown);
+  const eyePenalty = (isEyesClosed || isHeadDown) ? 85 : appState.perclos * clearK;
   const sensorPenalty = Math.round(appState.drivingAnomalyScore);        // G29 wheel / ATS / car
   const motionPenalty = Math.round(appState.motionAnomalyScore);         // the phone's own motion sensors
 
@@ -97,14 +99,35 @@ function updateFusionPipeline() {
   // Hysteresis: a band starts below its line and ends only a few points above it, so a score
   // hovering at the line doesn't switch the seat and buzzer on and off
   const prevBand = appState.scoreBand || 'ok';
-  const redByScore = appState.liveScore < 45 || (prevBand === 'red' && appState.liveScore < 55);
-  const cautionByScore = appState.liveScore < 70 || (prevBand !== 'ok' && appState.liveScore < 78);
+  // Score levels (a band ends 3 points above its line, so a score sitting on the line doesn't flicker):
+  //   under 80  voice: "You seem tired. Consider taking a break soon."
+  //   under 70  + buzzer
+  //   under 60  + seat vibration
+  const sc = appState.liveScore;
+  const redByScore = sc < SCORE_LEVELS.seat || (prevBand === 'red' && sc < SCORE_LEVELS.seat + 3);
+  const beepByScore = sc < SCORE_LEVELS.beep || ((prevBand === 'beep' || prevBand === 'red') && sc < SCORE_LEVELS.beep + 3);
+  const cautionByScore = sc < SCORE_LEVELS.voice || (prevBand !== 'ok' && sc < SCORE_LEVELS.voice + 3);
+  // A low score alerts only while it is NOT improving: climbing back = the driver is recovering,
+  // so the seat and buzzer stay off. What the camera sees right now (eyes closed, head down,
+  // looking away) always alerts.
+  const recovering = appState.sessionActive && scoreRecovering(now, appState.liveScore);
+  const faceEvent = appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown);
   // No alert of any kind until Start Driving: parked, the wheel or a face can't set off the seat or buzzer
-  if (appState.sessionActive && (redByScore || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown)))) {
+  if (appState.sessionActive && (redByScore || cautionByScore || appState.drivingAnomalyScore >= 50)
+      && recovering && !faceEvent) {
+    appState.scoreBand = redByScore ? 'red' : beepByScore ? 'beep' : 'caution';
+    appState.criticalStateStart = null;
+    color = redByScore ? '#FF3B30' : '#FF9500';
+    statusLabel = 'Score improving • Alerts off';
+    setInterventionState('seat', false);
+    setInterventionState('audio', false);
+  } else if (appState.sessionActive && (redByScore || faceEvent)) {
     appState.scoreBand = 'red';
     color = '#FF3B30';
-    statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
+    statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED'
+      : isLookingAway ? 'WARNING: DRIVER DISTRACTED' : 'LOW ALERTNESS • Take a break';
     setInterventionState('seat', true);
+    if (!faceEvent) sayTired(now);
 
     // 1-second delay before activating the audio buzzer
     if (!appState.criticalStateStart) {
@@ -126,13 +149,24 @@ function updateFusionPipeline() {
     } else {
       setInterventionState('audio', false);
     }
-  } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || cautionByScore)) {
-    appState.scoreBand = 'caution';
+  } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || beepByScore)) {
+    // Under 70 (or erratic driving) and not improving: the buzzer, no seat vibration
+    appState.scoreBand = 'beep';
     appState.criticalStateStart = null;
     color = '#FF9500';
-    statusLabel = 'Erratic driving • Checking the driver';
-    setInterventionState('seat', true);
+    statusLabel = appState.drivingAnomalyScore >= 50 ? 'Erratic driving • Checking the driver' : 'Tired • Take a break soon';
+    setInterventionState('seat', false);
+    setInterventionState('audio', true);
+    sayTired(now);
+  } else if (appState.sessionActive && cautionByScore) {
+    // Under 80 and not improving: the voice only
+    appState.scoreBand = 'caution';
+    appState.criticalStateStart = null;
+    color = '#FFCC00';
+    statusLabel = 'You seem tired • Consider a break';
+    setInterventionState('seat', false);
     setInterventionState('audio', false);
+    sayTired(now);
   } else {
     appState.scoreBand = 'ok';
     appState.criticalStateStart = null;
@@ -174,6 +208,76 @@ function updateFusionPipeline() {
   bleSyncState(now);
 
   requestAnimationFrame(updateFusionPipeline);
+}
+
+// Fast recovery: once the driver shows no sign of fatigue (face in view, eyes open, looking at
+// the road, not yawning, calm wheel) for CLEAR_START_S, the eye-closure history (PERCLOS, a
+// 60 s look-back) stops counting, fading out over CLEAR_FADE_S; the camera-alert ceiling then
+// climbs CLEAR_RECOVERY_X times faster and without its wait (js/session.js). Any sign resets it.
+const CLEAR_START_S = 3, CLEAR_FADE_S = 12, CLEAR_RECOVERY_X = 3;
+
+function clearFade(now, face, signNow) {
+  const clear = appState.sessionActive && appState.visionActive && face.found && !face.closed && !signNow
+    && !face.yawning && appState.drivingAnomalyScore < 25;
+  if (!clear) { appState.clearSince = null; appState.clearFor = 0; return 1; }
+  if (appState.clearSince == null) appState.clearSince = now;
+  appState.clearFor = (now - appState.clearSince) / 1000;
+  return Math.max(0, Math.min(1, 1 - (appState.clearFor - CLEAR_START_S) / CLEAR_FADE_S));
+}
+
+// The score levels (see the bands in updateFusionPipeline)
+const SCORE_LEVELS = { voice: 80, beep: 70, seat: 60 };
+
+// "You seem tired. Consider taking a break soon." once when the score drops under 80, then
+// every TIRED_REPEAT_MS while it stays down and isn't improving. On the DRIFTS Pi's LCD
+// speaker (POST /say, the Piper clip LEVEL1), else this phone's own voice.
+const TIRED_TEXT = 'You seem tired. Consider taking a break soon.';
+const TIRED_REPEAT_MS = 60000;
+let tiredSaidAt = -1e9;
+
+function sayTired(now) {
+  if (now - tiredSaidAt < TIRED_REPEAT_MS) return;
+  tiredSaidAt = now;
+  logEvent('Voice: ' + TIRED_TEXT);
+  const phone = () => {
+    try {
+      if (!('speechSynthesis' in window)) return;
+      const u = new SpeechSynthesisUtterance(TIRED_TEXT);
+      u.rate = 0.95;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  };
+  if (typeof piOnline === 'function' && piOnline() && typeof piUrl === 'function') {
+    fetch(piUrl('/say?name=LEVEL1'), { method: 'POST' })
+      .then(r => { if (r.status === 409) phone(); })          // the Pi has no LCD speaker
+      .catch(phone);
+  } else {
+    phone();
+  }
+}
+
+// Is the live score climbing back? Compares the last 2 s with 8-10 s ago (sampled twice a
+// second). Improving = up SCORE_RECOVER_PTS or more; it stays "recovering" until the score
+// starts falling again, so a flat stretch on the way up doesn't switch the alerts back on.
+const SCORE_RECOVER_PTS = 3;
+const SCORE_HIST = { pts: [], lastAt: -1e9, recovering: false };
+
+function scoreRecovering(now, score) {
+  const H = SCORE_HIST;
+  if (now - H.lastAt >= 500) {
+    H.lastAt = now;
+    H.pts.push({ t: now, s: score });
+    while (H.pts.length && now - H.pts[0].t > 12000) H.pts.shift();
+  }
+  const mean = (a, b) => {
+    const xs = H.pts.filter(p => now - p.t >= a && now - p.t <= b).map(p => p.s);
+    return xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null;
+  };
+  const recent = mean(0, 2000), before = mean(8000, 10000);
+  if (recent === null || before === null) { H.recovering = false; return false; }
+  const trend = recent - before;
+  H.recovering = trend >= SCORE_RECOVER_PTS || (H.recovering && trend > -1);
+  return H.recovering;
 }
 
 // Head dropped forward (CAMERA_CONFIG.headDown*): pitch past the limit for headDownHoldSec, or

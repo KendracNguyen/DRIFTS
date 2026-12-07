@@ -103,8 +103,8 @@ const CAMERA_CONFIG = {
 // The numbers marked * are set by the Alert Sensitivity preset (js/sensitivity.js)
 const UFAS_CONFIG = {
   penaltyPerCameraAlert: 25,    // *
-  recoveryWaitSec: 60,          // * no camera alert this long before the score climbs back
-  recoveryPointsPerMin: 5,      // * 75 -> 100 takes about 5 minutes of calm driving
+  recoveryWaitSec: 15,          // * no camera alert this long before the score climbs back
+  recoveryPointsPerMin: 30,     // * 80 -> 100 takes about 40 s of calm driving
   recoveryMaxAnomaly: 25,       // the wheel / sensors count as "still agitated" above this...
   recoveryWhileAgitated: 0,     // * ...and recovery then runs at this fraction (0 = waits)
   safeHoldMs: 7000,
@@ -233,9 +233,12 @@ function recoverUfasCeiling(dt) {
   // The camera watches the whole drive now, so recovery waits for a calm minute instead:
   // no alarm in progress and no camera alert for recoveryWaitSec (Alert Sensitivity).
   if (!appState.sessionActive || appState.lockoutActive || appState.criticalStateStart) return;
-  if (performance.now() - (appState.lastCameraAlertAt || -1e9) < UFAS_CONFIG.recoveryWaitSec * 1000) return;
+  // No signs of fatigue for a few seconds (js/fusion.js clearFade): no wait, and faster
+  const clear = typeof CLEAR_START_S !== 'undefined' && (appState.clearFor || 0) >= CLEAR_START_S;
+  if (!clear && performance.now() - (appState.lastCameraAlertAt || -1e9) < UFAS_CONFIG.recoveryWaitSec * 1000) return;
   if (appState.ufasCeiling >= 100) return;
-  const rate = appState.drivingAnomalyScore > UFAS_CONFIG.recoveryMaxAnomaly ? UFAS_CONFIG.recoveryWhileAgitated : 1;
+  const rate = appState.drivingAnomalyScore > UFAS_CONFIG.recoveryMaxAnomaly ? UFAS_CONFIG.recoveryWhileAgitated
+    : clear ? CLEAR_RECOVERY_X : 1;
   if (rate <= 0) return;
   appState.ufasCeiling = Math.min(100, appState.ufasCeiling + rate * (UFAS_CONFIG.recoveryPointsPerMin / 60) * dt);
 }

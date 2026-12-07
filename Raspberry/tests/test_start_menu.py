@@ -217,3 +217,28 @@ def test_session_by_in_status(tmp_path):
     assert p.session_status()["by"] == "voice"
     p.set_session(False)
     assert p.session_status()["by"] == "app"
+
+
+def test_say_once_per_minute():
+    d = Drive()
+    ui = ui_with(d)
+    assert ui.say("LEVEL1", 100.0) is True
+    assert ui.say("LEVEL1", 130.0) is False            # the app and the screen both asked: said once
+    assert ui.say("LEVEL1", 161.0) is True
+    assert ui.say("NOPE", 200.0) is False
+
+
+def test_say_endpoint(tmp_path):
+    import json
+    from test_viewers import post, serve
+    p = make(tmp_path)
+    srv, base = serve(p)
+    try:
+        assert post(base + "/say?name=LEVEL1") == 409   # no LCD speaker
+        d = Drive()
+        p.whisplay_ui = ui_with(d)
+        assert post(base + "/say?name=LEVEL1") == 200
+        assert post(base + "/say?name=rm") == 400
+        assert p.whisplay_ui.speaker.played[-1][1] == "LEVEL1"
+    finally:
+        srv.shutdown()

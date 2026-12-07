@@ -76,7 +76,7 @@ function camsourceFace(source) {
       perclos: typeof f.perclos === 'number' ? f.perclos : null,
       yaw: pose.calibrated && typeof pose.yaw === 'number' ? pose.yaw : f.yaw,
       pitch: pose.calibrated && typeof pose.pitch === 'number' ? pose.pitch : f.pitch,
-      ear: f.ear, fps: eye.fps,
+      ear: f.ear, fps: eye.fps, yawning: !!f.yawning,
     };
   }
   if (source === 'phone') {
@@ -84,7 +84,7 @@ function camsourceFace(source) {
     if (PHONEFACE.state !== 'running' || !m) return { source, found: false, starting: PHONEFACE.state === 'loading',
                                                       error: PHONEFACE.error };
     return { source, found: !!m.found, closed: !!m.closed, closedFor: m.closedFor || 0, perclos: m.perclos ?? null,
-             yaw: m.yaw, pitch: m.pitch, ear: m.ear, fps: m.fps };
+             yaw: m.yaw, pitch: m.pitch, ear: m.ear, fps: m.fps, yawning: !!m.yawning };
   }
   return { source: 'none', found: false };
 }

@@ -13,13 +13,13 @@ const SENSITIVITY_PRESETS = {
   high:   { lookYaw: 28, lookPitch: 25, lookSec: 2.0, gazeGradedMax: 35, blinkSec: 0.5,
   //               G29 swerve: deg/s, points; camera alert: ceiling points; recovery: wait s, pts/min,
   //               speed while the wheel is still agitated (0 = none)
-            swerveRate: 540, swerveImpulse: 55, penalty: 25, waitSec: 60, perMin: 5, agitated: 0,
+            swerveRate: 540, swerveImpulse: 55, penalty: 25, waitSec: 30, perMin: 15, agitated: 0,
             label: 'High' },
   normal: { lookYaw: 32, lookPitch: 28, lookSec: 2.5, gazeGradedMax: 18, blinkSec: 0.75,
-            swerveRate: 630, swerveImpulse: 48, penalty: 20, waitSec: 40, perMin: 10, agitated: 0.5,
+            swerveRate: 630, swerveImpulse: 48, penalty: 20, waitSec: 15, perMin: 30, agitated: 0.5,
             label: 'Normal' },
   low:    { lookYaw: 35, lookPitch: 32, lookSec: 3.0, gazeGradedMax: 0, blinkSec: 1.0,
-            swerveRate: 720, swerveImpulse: 40, penalty: 15, waitSec: 20, perMin: 20, agitated: 0.5,
+            swerveRate: 720, swerveImpulse: 40, penalty: 15, waitSec: 10, perMin: 45, agitated: 0.5,
             label: 'Low' },
 };
 const SENS = { level: 'normal' };
