@@ -127,11 +127,15 @@ function updateFusionPipeline() {
       setInterventionState('audio', false);
     }
   } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || cautionByScore)) {
+    // Caution is a nudge, not an alarm: the seat buzzes CAUTION_VIB_MS when it starts, then
+    // again every CAUTION_REPEAT_MS while it lasts. (It used to stay on until the score
+    // climbed back past 78, which after an alert or with the face out of view could be minutes.)
+    if (appState.scoreBand !== 'caution' || appState.cautionSince == null) appState.cautionSince = now;
     appState.scoreBand = 'caution';
     appState.criticalStateStart = null;
     color = '#FF9500';
     statusLabel = 'Erratic driving • Checking the driver';
-    setInterventionState('seat', true);
+    setInterventionState('seat', (now - appState.cautionSince) % CAUTION_REPEAT_MS < CAUTION_VIB_MS);
     setInterventionState('audio', false);
   } else {
     appState.scoreBand = 'ok';
@@ -175,6 +179,10 @@ function updateFusionPipeline() {
 
   requestAnimationFrame(updateFusionPipeline);
 }
+
+// The caution level's seat vibration: a short buzz, repeated while caution lasts
+const CAUTION_VIB_MS = 3000;
+const CAUTION_REPEAT_MS = 30000;
 
 // Head dropped forward (CAMERA_CONFIG.headDown*): pitch past the limit for headDownHoldSec, or
 // the face lost while the head was already going down (for up to headLostSec)
