@@ -66,7 +66,9 @@ function updateFusionPipeline() {
   // 3. Compute Unified Fusion Alertness Score
   const gazePenalty = isLookingAway ? 75 : (appState.visionActive && face.found
     ? Math.min(CAMERA_CONFIG.gazeGradedMax, Math.max(0, Math.abs(appState.yaw) - 10) * 0.9) : 0);
-  const eyePenalty = (isEyesClosed || isHeadDown) ? 85 : appState.perclos;
+  // No signs of fatigue right now: the slow parts of the score (PERCLOS looks back 60 s) fade out
+  const clearK = clearFade(now, face, isEyesClosed || isLookingAway || isHeadDown);
+  const eyePenalty = (isEyesClosed || isHeadDown) ? 85 : appState.perclos * clearK;
   const sensorPenalty = Math.round(appState.drivingAnomalyScore);        // G29 wheel / ATS / car
   const motionPenalty = Math.round(appState.motionAnomalyScore);         // the phone's own motion sensors
 
@@ -206,6 +208,21 @@ function updateFusionPipeline() {
   bleSyncState(now);
 
   requestAnimationFrame(updateFusionPipeline);
+}
+
+// Fast recovery: once the driver shows no sign of fatigue (face in view, eyes open, looking at
+// the road, not yawning, calm wheel) for CLEAR_START_S, the eye-closure history (PERCLOS, a
+// 60 s look-back) stops counting, fading out over CLEAR_FADE_S; the camera-alert ceiling then
+// climbs CLEAR_RECOVERY_X times faster and without its wait (js/session.js). Any sign resets it.
+const CLEAR_START_S = 3, CLEAR_FADE_S = 12, CLEAR_RECOVERY_X = 3;
+
+function clearFade(now, face, signNow) {
+  const clear = appState.sessionActive && appState.visionActive && face.found && !face.closed && !signNow
+    && !face.yawning && appState.drivingAnomalyScore < 25;
+  if (!clear) { appState.clearSince = null; appState.clearFor = 0; return 1; }
+  if (appState.clearSince == null) appState.clearSince = now;
+  appState.clearFor = (now - appState.clearSince) / 1000;
+  return Math.max(0, Math.min(1, 1 - (appState.clearFor - CLEAR_START_S) / CLEAR_FADE_S));
 }
 
 // The score levels (see the bands in updateFusionPipeline)
