@@ -23,7 +23,7 @@
     {"id": 14, "name": "WHO",         "text": "Who's driving? Say your name."},
     {"id": 15, "name": "HI",          "text": "Hi,"},
     {"id": 16, "name": "GUEST",       "text": "Hi. Driving as a guest."},
-    {"id": 17, "name": "FACE",        "text": "Look at the camera, and keep your face in the oval."},
+    {"id": 17, "name": "FACE",        "text": "Look at the road, and keep your face in the oval."},
     {"id": 18, "name": "START_MENU",  "text": "Ready to drive? Say: Start calibration. Or say: Start driving. You can also choose on the DRIFTS app."},
     {"id": 19, "name": "AUTO_DRIVE",  "text": "No answer, so I'm starting with your last calibration. Drive safe."}
   ]
