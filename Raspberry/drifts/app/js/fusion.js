@@ -97,8 +97,14 @@ function updateFusionPipeline() {
   // Hysteresis: a band starts below its line and ends only a few points above it, so a score
   // hovering at the line doesn't switch the seat and buzzer on and off
   const prevBand = appState.scoreBand || 'ok';
-  const redByScore = appState.liveScore < 45 || (prevBand === 'red' && appState.liveScore < 55);
-  const cautionByScore = appState.liveScore < 70 || (prevBand !== 'ok' && appState.liveScore < 78);
+  // Score levels (a band ends 3 points above its line, so a score sitting on the line doesn't flicker):
+  //   under 80  voice: "You seem tired. Consider taking a break soon."
+  //   under 70  + buzzer
+  //   under 60  + seat vibration
+  const sc = appState.liveScore;
+  const redByScore = sc < SCORE_LEVELS.seat || (prevBand === 'red' && sc < SCORE_LEVELS.seat + 3);
+  const beepByScore = sc < SCORE_LEVELS.beep || ((prevBand === 'beep' || prevBand === 'red') && sc < SCORE_LEVELS.beep + 3);
+  const cautionByScore = sc < SCORE_LEVELS.voice || (prevBand !== 'ok' && sc < SCORE_LEVELS.voice + 3);
   // A low score alerts only while it is NOT improving: climbing back = the driver is recovering,
   // so the seat and buzzer stay off. What the camera sees right now (eyes closed, head down,
   // looking away) always alerts.
@@ -107,7 +113,7 @@ function updateFusionPipeline() {
   // No alert of any kind until Start Driving: parked, the wheel or a face can't set off the seat or buzzer
   if (appState.sessionActive && (redByScore || cautionByScore || appState.drivingAnomalyScore >= 50)
       && recovering && !faceEvent) {
-    appState.scoreBand = redByScore ? 'red' : 'caution';
+    appState.scoreBand = redByScore ? 'red' : beepByScore ? 'beep' : 'caution';
     appState.criticalStateStart = null;
     color = redByScore ? '#FF3B30' : '#FF9500';
     statusLabel = 'Score improving • Alerts off';
@@ -119,6 +125,7 @@ function updateFusionPipeline() {
     statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED'
       : isLookingAway ? 'WARNING: DRIVER DISTRACTED' : 'LOW ALERTNESS • Take a break';
     setInterventionState('seat', true);
+    if (!faceEvent) sayTired(now);
 
     // 1-second delay before activating the audio buzzer
     if (!appState.criticalStateStart) {
@@ -140,15 +147,24 @@ function updateFusionPipeline() {
     } else {
       setInterventionState('audio', false);
     }
-  } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || cautionByScore)) {
-    // Caution (under 70) and not improving: the buzzer only. The seat motors are kept for the
-    // red level (under 45) and what the camera sees right now.
-    appState.scoreBand = 'caution';
+  } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || beepByScore)) {
+    // Under 70 (or erratic driving) and not improving: the buzzer, no seat vibration
+    appState.scoreBand = 'beep';
     appState.criticalStateStart = null;
     color = '#FF9500';
-    statusLabel = 'Erratic driving • Checking the driver';
+    statusLabel = appState.drivingAnomalyScore >= 50 ? 'Erratic driving • Checking the driver' : 'Tired • Take a break soon';
     setInterventionState('seat', false);
     setInterventionState('audio', true);
+    sayTired(now);
+  } else if (appState.sessionActive && cautionByScore) {
+    // Under 80 and not improving: the voice only
+    appState.scoreBand = 'caution';
+    appState.criticalStateStart = null;
+    color = '#FFCC00';
+    statusLabel = 'You seem tired • Consider a break';
+    setInterventionState('seat', false);
+    setInterventionState('audio', false);
+    sayTired(now);
   } else {
     appState.scoreBand = 'ok';
     appState.criticalStateStart = null;
@@ -190,6 +206,37 @@ function updateFusionPipeline() {
   bleSyncState(now);
 
   requestAnimationFrame(updateFusionPipeline);
+}
+
+// The score levels (see the bands in updateFusionPipeline)
+const SCORE_LEVELS = { voice: 80, beep: 70, seat: 60 };
+
+// "You seem tired. Consider taking a break soon." once when the score drops under 80, then
+// every TIRED_REPEAT_MS while it stays down and isn't improving. On the DRIFTS Pi's LCD
+// speaker (POST /say, the Piper clip LEVEL1), else this phone's own voice.
+const TIRED_TEXT = 'You seem tired. Consider taking a break soon.';
+const TIRED_REPEAT_MS = 60000;
+let tiredSaidAt = -1e9;
+
+function sayTired(now) {
+  if (now - tiredSaidAt < TIRED_REPEAT_MS) return;
+  tiredSaidAt = now;
+  logEvent('Voice: ' + TIRED_TEXT);
+  const phone = () => {
+    try {
+      if (!('speechSynthesis' in window)) return;
+      const u = new SpeechSynthesisUtterance(TIRED_TEXT);
+      u.rate = 0.95;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  };
+  if (typeof piOnline === 'function' && piOnline() && typeof piUrl === 'function') {
+    fetch(piUrl('/say?name=LEVEL1'), { method: 'POST' })
+      .then(r => { if (r.status === 409) phone(); })          // the Pi has no LCD speaker
+      .catch(phone);
+  } else {
+    phone();
+  }
 }
 
 // Is the live score climbing back? Compares the last 2 s with 8-10 s ago (sampled twice a

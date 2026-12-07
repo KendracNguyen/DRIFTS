@@ -103,8 +103,8 @@ const CAMERA_CONFIG = {
 // The numbers marked * are set by the Alert Sensitivity preset (js/sensitivity.js)
 const UFAS_CONFIG = {
   penaltyPerCameraAlert: 25,    // *
-  recoveryWaitSec: 60,          // * no camera alert this long before the score climbs back
-  recoveryPointsPerMin: 5,      // * 75 -> 100 takes about 5 minutes of calm driving
+  recoveryWaitSec: 15,          // * no camera alert this long before the score climbs back
+  recoveryPointsPerMin: 30,     // * 80 -> 100 takes about 40 s of calm driving
   recoveryMaxAnomaly: 25,       // the wheel / sensors count as "still agitated" above this...
   recoveryWhileAgitated: 0,     // * ...and recovery then runs at this fraction (0 = waits)
   safeHoldMs: 7000,
