@@ -130,3 +130,6 @@
 .log-entry:last-child { border-bottom: none; }
 .log-entry.warn { color: var(--ios-orange); font-weight: 600; }
 .log-entry.danger { color: var(--ios-red); font-weight: 700; }
+
+/* Start Driving sits right under the welcome on Home */
+#btn-session { margin: 10px 0 16px; }
