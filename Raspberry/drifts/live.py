@@ -43,7 +43,7 @@ from urllib.parse import parse_qs, urlparse
 from drifts.camera import Camera
 from drifts.config import load_config
 from drifts.esp_link import make_link
-from drifts.eyes import CLOSED, NO_FACE, OPEN, EyeObservation, EyeTracker, PerclosWindow, eye_score
+from drifts.eyes import CLOSED, NO_FACE, OPEN, ClearFade, EyeObservation, EyeTracker, PerclosWindow, eye_score
 from drifts.headpose import AttentionTracker, Calibration, HeadPose, estimate
 from drifts.perf import PerfMonitor, capability
 
@@ -198,6 +198,7 @@ class Pipeline:
         self.jpeg: Optional[bytes] = None
         self.frame = None
         self.frame_id = 0
+        self.clear_fade = ClearFade()
         self.eye = {"state": NO_FACE, "perclos": None, "score": None, "closed_for": 0.0,
                     "fps": 0.0, "last_sent": None, "warming": True}
         self._lock = threading.Lock()
@@ -513,6 +514,12 @@ class Pipeline:
                 warming = self.window.coverage(now) < min(3.0, self.args.window)
                 if self.face_on:
                     warming = self.camera.face.get("perclos") is None
+                    # Fast recovery: no sign of fatigue for a few seconds -> the 60 s eye-closure
+                    # history fades out of the score (the LCD's number), as in the phone app
+                    f = self.camera.face
+                    clear = (bool(f.get("found")) and f.get("eye_state") in ("open", "opening")
+                             and not f.get("yawning") and f.get("state") != "drowsy" and not self.head_down.down)
+                    score = ClearFade.apply(score, self.clear_fade.update(now, clear))
 
                 if self.send_eye and score is not None and not warming and now - last_send >= self.args.eye_every:
                     last_send = now
