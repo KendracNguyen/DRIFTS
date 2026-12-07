@@ -99,8 +99,22 @@ function updateFusionPipeline() {
   const prevBand = appState.scoreBand || 'ok';
   const redByScore = appState.liveScore < 45 || (prevBand === 'red' && appState.liveScore < 55);
   const cautionByScore = appState.liveScore < 70 || (prevBand !== 'ok' && appState.liveScore < 78);
+  // A low score alerts only while it is NOT improving: climbing back = the driver is recovering,
+  // so the seat and buzzer stay off. What the camera sees right now (eyes closed, head down,
+  // looking away) always alerts.
+  const recovering = appState.sessionActive && scoreRecovering(now, appState.liveScore);
+  const faceEvent = appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown);
   // No alert of any kind until Start Driving: parked, the wheel or a face can't set off the seat or buzzer
-  if (appState.sessionActive && (redByScore || (appState.visionActive && (isEyesClosed || isLookingAway || isHeadDown)))) {
+  if (appState.sessionActive && (redByScore || cautionByScore || appState.drivingAnomalyScore >= 50)
+      && recovering && !faceEvent) {
+    appState.scoreBand = redByScore ? 'red' : 'caution';
+    appState.criticalStateStart = null;
+    appState.cautionSince = null;
+    color = redByScore ? '#FF3B30' : '#FF9500';
+    statusLabel = 'Score improving • Alerts off';
+    setInterventionState('seat', false);
+    setInterventionState('audio', false);
+  } else if (appState.sessionActive && (redByScore || faceEvent)) {
     appState.scoreBand = 'red';
     color = '#FF3B30';
     statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
@@ -127,9 +141,8 @@ function updateFusionPipeline() {
       setInterventionState('audio', false);
     }
   } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || cautionByScore)) {
-    // Caution is a nudge, not an alarm: the seat buzzes CAUTION_VIB_MS when it starts, then
-    // again every CAUTION_REPEAT_MS while it lasts. (It used to stay on until the score
-    // climbed back past 78, which after an alert or with the face out of view could be minutes.)
+    // Caution, not improving: the seat buzzes CAUTION_VIB_MS, then again every CAUTION_REPEAT_MS
+    // while the score stays down and isn't climbing. (It used to stay on until the score passed 78.)
     if (appState.scoreBand !== 'caution' || appState.cautionSince == null) appState.cautionSince = now;
     appState.scoreBand = 'caution';
     appState.criticalStateStart = null;
@@ -182,7 +195,31 @@ function updateFusionPipeline() {
 
 // The caution level's seat vibration: a short buzz, repeated while caution lasts
 const CAUTION_VIB_MS = 3000;
-const CAUTION_REPEAT_MS = 30000;
+const CAUTION_REPEAT_MS = 10000;
+
+// Is the live score climbing back? Compares the last 2 s with 8-10 s ago (sampled twice a
+// second). Improving = up SCORE_RECOVER_PTS or more; it stays "recovering" until the score
+// starts falling again, so a flat stretch on the way up doesn't switch the alerts back on.
+const SCORE_RECOVER_PTS = 3;
+const SCORE_HIST = { pts: [], lastAt: -1e9, recovering: false };
+
+function scoreRecovering(now, score) {
+  const H = SCORE_HIST;
+  if (now - H.lastAt >= 500) {
+    H.lastAt = now;
+    H.pts.push({ t: now, s: score });
+    while (H.pts.length && now - H.pts[0].t > 12000) H.pts.shift();
+  }
+  const mean = (a, b) => {
+    const xs = H.pts.filter(p => now - p.t >= a && now - p.t <= b).map(p => p.s);
+    return xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null;
+  };
+  const recent = mean(0, 2000), before = mean(8000, 10000);
+  if (recent === null || before === null) { H.recovering = false; return false; }
+  const trend = recent - before;
+  H.recovering = trend >= SCORE_RECOVER_PTS || (H.recovering && trend > -1);
+  return H.recovering;
+}
 
 // Head dropped forward (CAMERA_CONFIG.headDown*): pitch past the limit for headDownHoldSec, or
 // the face lost while the head was already going down (for up to headLostSec)
