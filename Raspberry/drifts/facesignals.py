@@ -353,6 +353,13 @@ def _clamp01(v: float) -> float:
     return max(0.0, min(1.0, v))
 
 
+YAWNS_FREE = 2          # yawns in 10 min that cost nothing; the 3rd counts 0.5, the 4th on 1
+
+
+def yawn_part(yawns: int) -> float:
+    return _clamp01((yawns - YAWNS_FREE) / 2.0)
+
+
 def drowsy_parts(sig: dict) -> dict:
     """Each signal's drowsiness part, 0 (fine) .. 1 (as bad as it gets), or
     None when it has no data yet. `sig` holds the raw readings:
@@ -363,8 +370,9 @@ def drowsy_parts(sig: dict) -> dict:
       yaw    turn from the driver's own neutral beyond 15 deg (40 deg = 1)
       pitch  nods in the last minute (3 = 1) + head droop (3 s = 1)
       roll   tilt from neutral beyond 10 deg (30 deg = 1): the head lolling
-      mar    mouth hanging open: MAR 0.3 .. 0.7
-      yawn   yawns in 10 min (3 = 1); a yawn in progress counts at least 0.6
+      mar    mouth hanging open: MAR 0.3 .. 0.7 (not during a yawn: the yawn part has it)
+      yawn   yawns in 10 min: the first YAWNS_FREE cost nothing (one yawn isn't fatigue),
+             then 0.5 for the 3rd and 1 from the 4th
     """
     g = sig.get
     out = {}
@@ -381,9 +389,9 @@ def drowsy_parts(sig: dict) -> dict:
     out["pitch"] = (None if g("nods") is None or g("neutral_ready") is False else
                     _clamp01((g("nods") or 0) / 3.0 + (g("droop_s") or 0) / 3.0))
     m = g("mar")
-    out["mar"] = None if m is None else _clamp01((m - 0.3) / 0.4)
-    y = _clamp01((g("yawns") or 0) / 3.0)
-    out["yawn"] = max(y, 0.6) if g("yawning") else (y if g("found") or g("yawns") else None)
+    out["mar"] = None if m is None else (0.0 if g("yawning") else _clamp01((m - 0.3) / 0.4))
+    y = yawn_part(g("yawns") or 0)
+    out["yawn"] = y if g("found") or g("yawns") else None
     return out
 
 

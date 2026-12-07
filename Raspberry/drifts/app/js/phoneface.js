@@ -284,8 +284,9 @@ function pfFaceScore(g) {
     yaw: typeof g.yawRel === 'number' ? c((Math.abs(g.yawRel) - 15) / 25) : null,
     roll: typeof g.rollRel === 'number' ? c((Math.abs(g.rollRel) - 10) / 20) : null,
     pitch: c((g.nods || 0) / 3 + (g.droopS || 0) / 3),
-    mar: g.mar === null ? null : c((g.mar - 0.3) / 0.4),
-    yawn: g.yawning ? Math.max(0.6, c(g.yawns / 3)) : c(g.yawns / 3),
+    mar: g.mar === null ? null : (g.yawning ? 0 : c((g.mar - 0.3) / 0.4)),
+    // The first 2 yawns in 10 min cost nothing; the 3rd counts half, the 4th on in full
+    yawn: c((g.yawns - 2) / 2),
   };
   let wsum = 0, sum = 0;
   for (const [k, v] of Object.entries(parts)) if (v !== null) { wsum += PF_WEIGHTS[k]; sum += PF_WEIGHTS[k] * v; }

@@ -223,7 +223,7 @@ def test_weights_sum_to_one_and_cover_the_eight():
 def test_composite_calm_is_zero_and_parts_add_up():
     c = fs.composite(calm(), glasses=False)
     assert c["score"] == pytest.approx(0.0)
-    c = fs.composite(calm(perclos=0.15, yawns=3, nods=3), glasses=False)
+    c = fs.composite(calm(perclos=0.15, yawns=4, nods=3), glasses=False)
     total = sum(p["points"] for p in c["parts"].values())
     assert c["score"] == pytest.approx(total)
     assert c["parts"]["ear"]["d"] == pytest.approx(0.5) and c["parts"]["yawn"]["d"] == 1.0
@@ -317,3 +317,11 @@ def test_pipeline_road_pose_ignores_closed_eye_frames():
     assert fake.cal.done and fake.cal.yaw0 == pytest.approx(10.0)
     frame(10.0, "closed", True)
     assert fake.attn.state == "off_road"      # eyes closed -> off road even with the head on road
+
+
+def test_one_or_two_yawns_cost_nothing():
+    assert fs.composite(calm(yawns=1, yawning=True, mar=0.75), glasses=False)["score"] == pytest.approx(0.0)
+    assert fs.composite(calm(yawns=2), glasses=False)["score"] == pytest.approx(0.0)
+    assert fs.composite(calm(yawns=3), glasses=False)["parts"]["yawn"]["d"] == pytest.approx(0.5)
+    assert fs.composite(calm(yawns=4), glasses=False)["parts"]["yawn"]["d"] == 1.0
+    assert fs.composite(calm(mar=0.7), glasses=False)["parts"]["mar"]["d"] == pytest.approx(1.0)   # mouth hanging open

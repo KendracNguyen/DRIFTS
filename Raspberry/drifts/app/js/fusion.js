@@ -109,7 +109,6 @@ function updateFusionPipeline() {
       && recovering && !faceEvent) {
     appState.scoreBand = redByScore ? 'red' : 'caution';
     appState.criticalStateStart = null;
-    appState.cautionSince = null;
     color = redByScore ? '#FF3B30' : '#FF9500';
     statusLabel = 'Score improving • Alerts off';
     setInterventionState('seat', false);
@@ -117,7 +116,8 @@ function updateFusionPipeline() {
   } else if (appState.sessionActive && (redByScore || faceEvent)) {
     appState.scoreBand = 'red';
     color = '#FF3B30';
-    statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED' : 'WARNING: DRIVER DISTRACTED';
+    statusLabel = isHeadDown ? 'CRITICAL: HEAD DOWN' : isEyesClosed ? 'CRITICAL: MICROSLEEP VERIFIED'
+      : isLookingAway ? 'WARNING: DRIVER DISTRACTED' : 'LOW ALERTNESS • Take a break';
     setInterventionState('seat', true);
 
     // 1-second delay before activating the audio buzzer
@@ -141,15 +141,14 @@ function updateFusionPipeline() {
       setInterventionState('audio', false);
     }
   } else if (appState.sessionActive && (appState.drivingAnomalyScore >= 50 || cautionByScore)) {
-    // Caution, not improving: the seat buzzes CAUTION_VIB_MS, then again every CAUTION_REPEAT_MS
-    // while the score stays down and isn't climbing. (It used to stay on until the score passed 78.)
-    if (appState.scoreBand !== 'caution' || appState.cautionSince == null) appState.cautionSince = now;
+    // Caution (under 70) and not improving: the buzzer only. The seat motors are kept for the
+    // red level (under 45) and what the camera sees right now.
     appState.scoreBand = 'caution';
     appState.criticalStateStart = null;
     color = '#FF9500';
     statusLabel = 'Erratic driving • Checking the driver';
-    setInterventionState('seat', (now - appState.cautionSince) % CAUTION_REPEAT_MS < CAUTION_VIB_MS);
-    setInterventionState('audio', false);
+    setInterventionState('seat', false);
+    setInterventionState('audio', true);
   } else {
     appState.scoreBand = 'ok';
     appState.criticalStateStart = null;
@@ -192,10 +191,6 @@ function updateFusionPipeline() {
 
   requestAnimationFrame(updateFusionPipeline);
 }
-
-// The caution level's seat vibration: a short buzz, repeated while caution lasts
-const CAUTION_VIB_MS = 3000;
-const CAUTION_REPEAT_MS = 10000;
 
 // Is the live score climbing back? Compares the last 2 s with 8-10 s ago (sampled twice a
 // second). Improving = up SCORE_RECOVER_PTS or more; it stays "recovering" until the score
