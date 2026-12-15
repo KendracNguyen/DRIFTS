@@ -2,12 +2,15 @@
 // the score recovers. One table, so the numbers can be tuned in one place after rig testing.
 //   High    the original values (most sensitive)
 //   Normal  in between
-//   Low     the sim rig / demo: wider look-away, longer blink, fewer wheel alerts, fast recovery
+//   Low     the sim rig / demo: wider look-away, longer blink, fewer wheel alerts, fast recovery.
+//           The default: the most accurate setting in testing.
 // Not affected: a head dropping forward is always an alert (CAMERA_CONFIG.headDown*, js/fusion.js).
 // The Pi gets the level too (js/pi.js): its own alert waits / clears by the same choice.
-// Kept on this phone (localStorage); the Pi follows the phone.
+// Kept on this phone (localStorage); the Pi follows the phone. The key is new with the Low default,
+// so every phone starts on Low once; a level chosen after that is kept.
 
-const SENSITIVITY_KEY = 'drifts:sensitivity';
+const SENSITIVITY_DEFAULT = 'low';
+const SENSITIVITY_KEY = 'drifts:sensitivity-v2';
 const SENSITIVITY_PRESETS = {
   //               look away: yaw / pitch deg, for s; small-turn penalty cap; blink s
   high:   { lookYaw: 28, lookPitch: 25, lookSec: 2.0, gazeGradedMax: 35, blinkSec: 0.5,
@@ -22,11 +25,11 @@ const SENSITIVITY_PRESETS = {
             swerveRate: 720, swerveImpulse: 40, penalty: 15, waitSec: 10, perMin: 45, agitated: 0.5,
             label: 'Low' },
 };
-const SENS = { level: 'normal' };
+const SENS = { level: SENSITIVITY_DEFAULT };
 
 function applySensitivity(level, save = true) {
-  const p = SENSITIVITY_PRESETS[level] || SENSITIVITY_PRESETS.normal;
-  SENS.level = SENSITIVITY_PRESETS[level] ? level : 'normal';
+  const p = SENSITIVITY_PRESETS[level] || SENSITIVITY_PRESETS[SENSITIVITY_DEFAULT];
+  SENS.level = SENSITIVITY_PRESETS[level] ? level : SENSITIVITY_DEFAULT;
   Object.assign(CAMERA_CONFIG, { lookAwayYawDeg: p.lookYaw, lookAwayPitchDeg: p.lookPitch,
                                  lookAwaySec: p.lookSec, gazeGradedMax: p.gazeGradedMax,
                                  blinkToleranceSec: p.blinkSec });
@@ -58,6 +61,6 @@ function sensitivityRender() {
 (function sensitivityLoad() {
   let saved = null;
   try { saved = localStorage.getItem(SENSITIVITY_KEY); } catch (e) {}
-  applySensitivity(saved || 'normal', false);
+  applySensitivity(saved || SENSITIVITY_DEFAULT, false);
 })();
 window.addEventListener('DOMContentLoaded', sensitivityRender);
