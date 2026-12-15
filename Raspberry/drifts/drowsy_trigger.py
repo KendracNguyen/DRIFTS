@@ -23,6 +23,7 @@ from typing import Optional
 
 # The phone app's Alert Sensitivity (Profile, js/sensitivity.js): confirm_s / clear_s per level
 SENSITIVITY = {"high": (1.5, 3.0), "normal": (2.0, 2.0), "low": (2.5, 1.5)}
+DEFAULT_LEVEL = "low"         # the sim rig setting: the most accurate in testing; the phone can change it
 
 
 class DrowsyTrigger:
@@ -34,7 +35,8 @@ class DrowsyTrigger:
         self.level = level
         return level
 
-    def __init__(self, confirm_s: float = 1.5, repeat_s: float = 10.0, clear_s: float = 3.0):
+    def __init__(self, confirm_s: float = SENSITIVITY[DEFAULT_LEVEL][0], repeat_s: float = 10.0,
+                 clear_s: float = SENSITIVITY[DEFAULT_LEVEL][1]):
         self.confirm_s, self.repeat_s, self.clear_s = confirm_s, repeat_s, clear_s
         self.level = next((k for k, v in SENSITIVITY.items() if v == (confirm_s, clear_s)), None)
         self.drowsy_since: Optional[float] = None

@@ -76,8 +76,14 @@ def test_face_lost_while_the_head_drops_counts_for_a_while():
     assert not hd2.update(0.2, False, None)
 
 
+def test_default_sensitivity_is_low():
+    t = DrowsyTrigger()
+    assert t.level == "low" and (t.confirm_s, t.clear_s) == (2.5, 1.5)
+
+
 def test_sensitivity_levels_change_confirm_and_clear():
     t = DrowsyTrigger()
+    t.set_sensitivity("high")
     assert t.level == "high"
     t.set_sensitivity("low")
     assert (t.confirm_s, t.clear_s) == (2.5, 1.5)
