@@ -19,7 +19,8 @@ APK (`.github/workflows/android-apk.yml`):
 
 The app runs from the phone, so it needs the Pi's address:
 
-- Phone on the **same Wi-Fi / hotspot** as the Pi.
+- Phone on the **same Wi-Fi / hotspot** as the Pi. For the car, see
+  [`../Docs/road-trip-hotspot.md`](../Docs/road-trip-hotspot.md).
 - **Profile → DRIFTS Module Address** (shown only in the app). Default
   `drifts.local:8080`. If it doesn't connect, type the Pi's IP and port, e.g.
   `10.0.0.42:8080` (`hostname -I` on the Pi shows it).
